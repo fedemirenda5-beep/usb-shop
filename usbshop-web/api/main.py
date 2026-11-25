@@ -13422,6 +13422,138 @@ def admin_list_expenses(
         conn.close()
 
 
+@app.get("/admin/expenses/analytics")
+def admin_expenses_analytics(
+    request: Request,
+    session_token: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
+    months: int = 12,
+) -> dict:
+    """Resumen mensual de gastos para analisis. Requiere sesion admin."""
+    _require_admin(session_token)
+
+    try:
+        months = int(months)
+    except Exception:
+        months = 12
+    months = max(1, min(months, 24))
+
+    month_labels = {
+        1: "Ene", 2: "Feb", 3: "Mar", 4: "Abr", 5: "May", 6: "Jun",
+        7: "Jul", 8: "Ago", 9: "Sep", 10: "Oct", 11: "Nov", 12: "Dic",
+    }
+
+    now_ar = datetime.now(ARGENTINA_TZ)
+    end_year = now_ar.year
+    end_month = now_ar.month
+    month_keys: list[str] = []
+    year = end_year
+    month = end_month - (months - 1)
+    while month <= 0:
+        month += 12
+        year -= 1
+    cursor_year, cursor_month = year, month
+    for _ in range(months):
+        month_keys.append(f"{cursor_year:04d}-{cursor_month:02d}")
+        cursor_month += 1
+        if cursor_month > 12:
+            cursor_month = 1
+            cursor_year += 1
+
+    start_key = month_keys[0]
+    end_key = month_keys[-1]
+
+    conn = _connect()
+    try:
+        if not _has_table(conn, "expenses"):
+            return {
+                "months": [
+                    {
+                        "month": key,
+                        "label": f"{month_labels[int(key.split('-')[1])]} {key.split('-')[0]}",
+                        "total": 0.0,
+                        "count": 0,
+                        "categories": [],
+                    }
+                    for key in month_keys
+                ],
+                "categories": [],
+                "category_totals": [],
+                "total": 0.0,
+                "count": 0,
+                "range": {"start_month": start_key, "end_month": end_key},
+            }
+
+        rows = conn.execute(
+            """
+            SELECT id, category, amount, description, created_at
+            FROM expenses
+            ORDER BY created_at ASC, id ASC
+            """
+        ).fetchall()
+
+        monthly: dict[str, dict[str, Any]] = {
+            key: {"total": 0.0, "count": 0, "categories": {}} for key in month_keys
+        }
+        category_totals: dict[str, dict[str, Any]] = {}
+        total = 0.0
+        count = 0
+
+        for row in rows:
+            bucket = _argentina_month_bucket(row["created_at"])
+            if bucket is None or bucket < start_key or bucket > end_key:
+                continue
+            amount = round(float(row["amount"] or 0), 2)
+            category = str(row["category"] or "Sin categoria").strip() or "Sin categoria"
+            month_entry = monthly[bucket]
+            month_entry["total"] = round(float(month_entry["total"]) + amount, 2)
+            month_entry["count"] += 1
+            month_entry["categories"][category] = round(
+                float(month_entry["categories"].get(category, 0.0)) + amount, 2
+            )
+            cat_entry = category_totals.setdefault(category, {"category": category, "total": 0.0, "count": 0})
+            cat_entry["total"] = round(float(cat_entry["total"]) + amount, 2)
+            cat_entry["count"] += 1
+            total = round(total + amount, 2)
+            count += 1
+
+        months_payload = []
+        for key in month_keys:
+            entry = monthly[key]
+            cats = [
+                {"category": name, "total": round(float(value), 2)}
+                for name, value in sorted(entry["categories"].items(), key=lambda item: (-item[1], item[0].lower()))
+            ]
+            year_part, month_part = key.split("-")
+            months_payload.append(
+                {
+                    "month": key,
+                    "label": f"{month_labels[int(month_part)]} {year_part}",
+                    "total": round(float(entry["total"]), 2),
+                    "count": int(entry["count"]),
+                    "categories": cats,
+                }
+            )
+
+        category_totals_payload = sorted(
+            [
+                {"category": value["category"], "total": round(float(value["total"]), 2), "count": int(value["count"])}
+                for value in category_totals.values()
+            ],
+            key=lambda item: (-item["total"], item["category"].lower()),
+        )
+
+        return {
+            "months": months_payload,
+            "categories": [item["category"] for item in category_totals_payload],
+            "category_totals": category_totals_payload,
+            "total": round(total, 2),
+            "count": count,
+            "range": {"start_month": start_key, "end_month": end_key},
+        }
+    finally:
+        conn.close()
+
+
 @app.post("/admin/expenses")
 def admin_create_expense(
     request: Request,
