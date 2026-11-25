@@ -368,7 +368,6 @@ export default function ComprobantesPage() {
     invoice.document_type === 'FACTURA' &&
     String(invoice.sale_mode || '').trim().toUpperCase() === 'CONTADO' &&
     Boolean(invoice.customer_id) &&
-    !invoice.web_order_id &&
     !invoice.consignment_id;
 
   const saveSellerAssignment = async () => {

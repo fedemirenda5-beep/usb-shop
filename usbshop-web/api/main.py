@@ -10021,11 +10021,6 @@ def admin_reclassify_invoice_to_account(
         if invoice_date is None:
             raise HTTPException(status_code=409, detail="La factura no tiene una fecha valida para reclasificar")
 
-        if _has_table(conn, "web_orders") and conn.execute(
-            "SELECT 1 FROM web_orders WHERE confirmed_invoice_id = ? LIMIT 1",
-            (invoice_id,),
-        ).fetchone():
-            raise HTTPException(status_code=400, detail="No se pueden reclasificar facturas vinculadas a pedidos web")
         if _has_table(conn, "consignment_invoice_requests") and conn.execute(
             "SELECT 1 FROM consignment_invoice_requests WHERE invoice_id = ? LIMIT 1",
             (invoice_id,),
