@@ -2317,7 +2317,8 @@ def _ensure_web_order_tables(conn: DBConn) -> None:
                 order_id INTEGER NOT NULL REFERENCES web_orders(id) ON DELETE CASCADE,
                 product_id INTEGER NOT NULL,
                 quantity INTEGER NOT NULL,
-                unit_price REAL NOT NULL
+                unit_price REAL NOT NULL,
+                product_name_snapshot TEXT
             )
             """
         )
@@ -2329,6 +2330,8 @@ def _ensure_web_order_tables(conn: DBConn) -> None:
             conn.execute("ALTER TABLE web_orders ADD COLUMN external_ref TEXT")
         if not _has_column(conn, "web_orders", "idempotency_key"):
             conn.execute("ALTER TABLE web_orders ADD COLUMN idempotency_key TEXT")
+        if not _has_column(conn, "web_order_items", "product_name_snapshot"):
+            conn.execute("ALTER TABLE web_order_items ADD COLUMN product_name_snapshot TEXT")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_web_orders_idempotency_key "
             "ON web_orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
@@ -2363,6 +2366,7 @@ def _ensure_web_order_tables(conn: DBConn) -> None:
             product_id INTEGER NOT NULL,
             quantity INTEGER NOT NULL,
             unit_price REAL NOT NULL,
+            product_name_snapshot TEXT,
             FOREIGN KEY (order_id) REFERENCES web_orders(id) ON DELETE CASCADE,
             FOREIGN KEY (product_id) REFERENCES products(id)
         )
@@ -2376,6 +2380,8 @@ def _ensure_web_order_tables(conn: DBConn) -> None:
         conn.execute("ALTER TABLE web_orders ADD COLUMN external_ref TEXT")
     if not _has_column(conn, "web_orders", "idempotency_key"):
         conn.execute("ALTER TABLE web_orders ADD COLUMN idempotency_key TEXT")
+    if not _has_column(conn, "web_order_items", "product_name_snapshot"):
+        conn.execute("ALTER TABLE web_order_items ADD COLUMN product_name_snapshot TEXT")
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_web_orders_idempotency_key "
         "ON web_orders(idempotency_key) WHERE idempotency_key IS NOT NULL"
@@ -4355,6 +4361,11 @@ def _ensure_runtime_schema(force: bool = False) -> None:
             customer_access.ensure_schema(conn, DB_IS_POSTGRES)
             if not _has_column(conn, "web_orders", "buyer_customer_id"):
                 conn.execute("ALTER TABLE web_orders ADD COLUMN buyer_customer_id INTEGER")
+                _invalidate_table_cache("web_orders")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_web_orders_buyer_created_at "
+                "ON web_orders(buyer_customer_id, created_at DESC, id DESC)"
+            )
             conn.commit()
             _RUNTIME_SCHEMA_READY = True
         finally:
@@ -5207,6 +5218,43 @@ def _find_recent_identical_order(conn: DBConn, payload: OrderPayload):
     return None
 
 
+def _web_order_receipt(conn: DBConn, order_id: int) -> dict:
+    order = conn.execute(
+        "SELECT id, created_at, total, notes FROM web_orders WHERE id = ?",
+        (order_id,),
+    ).fetchone()
+    if order is None:
+        raise HTTPException(status_code=404, detail="Pedido no encontrado")
+    item_rows = conn.execute(
+        """
+        SELECT wi.product_id, wi.quantity, wi.unit_price,
+               COALESCE(NULLIF(wi.product_name_snapshot, ''), p.name) AS product_name
+        FROM web_order_items wi
+        LEFT JOIN products p ON p.id = wi.product_id
+        WHERE wi.order_id = ?
+        ORDER BY wi.id
+        """,
+        (order_id,),
+    ).fetchall()
+    items = []
+    for row in item_rows:
+        product_id = int(row["product_id"])
+        items.append(
+            {
+                "name": row["product_name"] or f"Producto #{product_id}",
+                "quantity": int(row["quantity"]),
+                "unit_price": float(row["unit_price"]),
+            }
+        )
+    return {
+        "id": int(order["id"]),
+        "created_at": order["created_at"],
+        "total": float(order["total"]),
+        "notes": order["notes"],
+        "items": items,
+    }
+
+
 @app.post("/orders")
 def create_order(payload: OrderPayload, buyer_token: Optional[str] = Cookie(None, alias=customer_access.COOKIE)) -> dict:
     buyer = _require_buyer(buyer_token if isinstance(buyer_token, str) else None)
@@ -5236,16 +5284,13 @@ def create_order(payload: OrderPayload, buyer_token: Optional[str] = Cookie(None
             owner = conn.execute("SELECT buyer_customer_id FROM web_orders WHERE id = ?", (existing_order["id"],)).fetchone()
             if owner["buyer_customer_id"] != buyer["customer_id"]:
                 raise HTTPException(409, "El pedido pertenece a otra cuenta")
-            return {
-                "id": int(existing_order["id"] if isinstance(existing_order, dict) else existing_order[0]),
-                "total": float(existing_order["total"] if isinstance(existing_order, dict) else existing_order[1]),
-            }
+            return _web_order_receipt(conn, int(existing_order["id"]))
         reserved_stock_by_product = _fetch_reserved_stock(conn)
         has_description = _has_column(conn, "products", "description")
         has_image_path = _has_column(conn, "products", "image_path")
         has_is_active = _has_column(conn, "products", "is_active")
         total = 0.0
-        items: list[tuple[int, int, float]] = []
+        items: list[tuple[int, int, float, str]] = []
         items_details: list[dict] = []
         for item in payload.items:
             select_fields = [
@@ -5298,7 +5343,8 @@ def create_order(payload: OrderPayload, buyer_token: Optional[str] = Cookie(None
             # a request and must not be able to alter the order total.
             unit_price = _storefront_price(row)
             total += unit_price * int(item.quantity)
-            items.append((int(row["id"]), int(item.quantity), float(unit_price)))
+            product_name = str((row.get("name") if isinstance(row, dict) else row["name"]) or "").strip()
+            items.append((int(row["id"]), int(item.quantity), float(unit_price), product_name))
             image_url = _public_image_url(
                 row.get("image_path") if isinstance(row, dict) else row["image_path"],
                 int(row["id"]),
@@ -5306,7 +5352,7 @@ def create_order(payload: OrderPayload, buyer_token: Optional[str] = Cookie(None
             items_details.append(
                 {
                     "id": int(row["id"]),
-                    "name": row.get("name") if isinstance(row, dict) else row["name"],
+                    "name": product_name,
                     "qty": int(item.quantity),
                     "unit_price": float(unit_price),
                     "description": row.get("description") if isinstance(row, dict) else row["description"],
@@ -5359,15 +5405,16 @@ def create_order(payload: OrderPayload, buyer_token: Optional[str] = Cookie(None
             order_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
         conn.execute("UPDATE web_orders SET buyer_customer_id = ? WHERE id = ?", (buyer["customer_id"], order_id))
-        for product_id, quantity, unit_price in items:
+        for product_id, quantity, unit_price, product_name in items:
             conn.execute(
                 """
-                INSERT INTO web_order_items (order_id, product_id, quantity, unit_price)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO web_order_items (order_id, product_id, quantity, unit_price, product_name_snapshot)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (order_id, product_id, quantity, unit_price),
+                (order_id, product_id, quantity, unit_price, product_name),
             )
         conn.commit()
+        receipt = _web_order_receipt(conn, int(order_id))
     finally:
         conn.close()
     try:
@@ -5384,7 +5431,71 @@ def create_order(payload: OrderPayload, buyer_token: Optional[str] = Cookie(None
         )
     except Exception:
         LOGGER.exception("Pedido %s guardado; no se pudo iniciar su notificacion", order_id)
-    return {"id": int(order_id), "total": float(total)}
+    return receipt
+
+
+@app.get("/buyer/orders")
+def buyer_orders(
+    response: Response,
+    limit: int = Query(default=50, ge=1, le=100),
+    buyer_token: Optional[str] = Cookie(default=None, alias=customer_access.COOKIE),
+) -> list[dict]:
+    response.headers["Cache-Control"] = "no-store"
+    buyer = _require_buyer(buyer_token if isinstance(buyer_token, str) else None)
+    conn = _connect()
+    try:
+        _ensure_web_order_tables(conn)
+        order_rows = conn.execute(
+            """
+            SELECT id, created_at, total, status, notes
+            FROM web_orders
+            WHERE buyer_customer_id = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            (buyer["customer_id"], limit),
+        ).fetchall()
+        orders = [dict(row) for row in order_rows]
+        if not orders:
+            return []
+
+        order_ids = [int(order["id"]) for order in orders]
+        placeholders = ", ".join("?" for _ in order_ids)
+        item_rows = conn.execute(
+            f"""
+            SELECT wi.order_id, wi.product_id, wi.quantity, wi.unit_price,
+                   COALESCE(NULLIF(wi.product_name_snapshot, ''), p.name) AS product_name
+            FROM web_order_items wi
+            LEFT JOIN products p ON p.id = wi.product_id
+            WHERE wi.order_id IN ({placeholders})
+            ORDER BY wi.order_id, wi.id
+            """,
+            tuple(order_ids),
+        ).fetchall()
+        items_by_order: dict[int, list[dict]] = {order_id: [] for order_id in order_ids}
+        for row in item_rows:
+            item = dict(row)
+            product_id = int(item["product_id"])
+            items_by_order[int(item["order_id"])].append(
+                {
+                    "name": item["product_name"] or f"Producto #{product_id}",
+                    "quantity": int(item["quantity"]),
+                    "unit_price": float(item["unit_price"]),
+                }
+            )
+        return [
+            {
+                "id": int(order["id"]),
+                "created_at": order["created_at"],
+                "total": float(order["total"]),
+                "status": order["status"] or "PENDING",
+                "notes": order["notes"],
+                "items": items_by_order[int(order["id"])],
+            }
+            for order in orders
+        ]
+    finally:
+        conn.close()
 
 
 @app.get("/admin/orders")

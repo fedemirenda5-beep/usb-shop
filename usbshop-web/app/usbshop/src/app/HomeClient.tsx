@@ -24,6 +24,7 @@ import {
   resolveImageUrl,
   resolveImageUrls,
 } from "@/lib/api";
+import type { OrderResponse } from "@/lib/api";
 import { readStoredCart, reconcileCartItems } from "@/lib/cart";
 import { buildSearchHaystack, matchesSearchQuery, normalizeSearchText, searchTokensFromQuery } from "@/lib/search";
 
@@ -433,6 +434,7 @@ export default function HomeClient({
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [orderStatus, setOrderStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [orderMessage, setOrderMessage] = useState<string | null>(null);
+  const [orderReceipt, setOrderReceipt] = useState<OrderResponse | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartFlowStep, setCartFlowStep] = useState<"summary" | "checkout">("summary");
   const [isLoadingFeatured, setIsLoadingFeatured] = useState(!Array.isArray(initialFeatured));
@@ -1655,6 +1657,7 @@ export default function HomeClient({
     checkoutSubmittingRef.current = true;
     setOrderStatus("submitting");
     setOrderMessage(null);
+    setOrderReceipt(null);
     try {
       const cartWasAdjusted = await refreshCartProducts();
       if (cartWasAdjusted) {
@@ -1698,10 +1701,10 @@ export default function HomeClient({
       setOrderNotes("");
       setOrderStatus("success");
       const firstName = orderName.trim().split(/\s+/)[0] || orderName.trim();
-      setOrderMessage(
-        `Gracias ${firstName}. Tu pedido #${data.id} quedo guardado y tiene prioridad para el envio.`
-      );
+      setOrderReceipt(data);
+      setOrderMessage(`Pedido #${data.id} realizado. Gracias, ${firstName}.`);
     } catch (error) {
+      setOrderReceipt(null);
       setOrderStatus("error");
       setOrderMessage(
         error instanceof Error && error.message.trim()
@@ -2150,6 +2153,7 @@ export default function HomeClient({
               orderNotes={orderNotes}
               orderStatus={orderStatus}
               orderMessage={orderMessage}
+              orderReceipt={orderReceipt}
               stockNotice={stockNotice}
               cartNotice={cartNotice}
               showCheckoutForm={cartFlowStep === "checkout"}
@@ -2250,6 +2254,7 @@ export default function HomeClient({
               orderNotes={orderNotes}
               orderStatus={orderStatus}
               orderMessage={orderMessage}
+              orderReceipt={orderReceipt}
               stockNotice={stockNotice}
               cartNotice={cartNotice}
               showCheckoutForm={cartFlowStep === "checkout"}

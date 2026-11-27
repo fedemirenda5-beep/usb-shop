@@ -509,7 +509,23 @@ export type OrderPayload = {
 export type OrderResponse = {
   id: number;
   total: number;
+  created_at: string;
+  notes: string | null;
+  items: Array<{
+    name: string;
+    quantity: number;
+    unit_price: number;
+  }>;
 };
+
+type OrderReceiptItem = OrderResponse['items'][number];
+
+const isOrderReceiptItem = (
+  item: { name?: string; quantity?: number; unit_price?: number }
+): item is OrderReceiptItem =>
+  typeof item.name === 'string' &&
+  typeof item.quantity === 'number' && Number.isInteger(item.quantity) && item.quantity > 0 &&
+  typeof item.unit_price === 'number' && Number.isFinite(item.unit_price);
 
 export const createOrderIdempotencyKey = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -574,7 +590,14 @@ export async function submitOrder(
   const detail = await response
     .clone()
     .json()
-    .catch(() => null) as { detail?: string; id?: number; total?: number } | null;
+    .catch(() => null) as {
+      detail?: string;
+      id?: number;
+      total?: number;
+      created_at?: string;
+      notes?: string | null;
+      items?: Array<{ name?: string; quantity?: number; unit_price?: number }>;
+    } | null;
 
   if (!response.ok) {
     // Validation/auth failures did not create an order. Timeouts and server
@@ -594,14 +617,20 @@ export async function submitOrder(
   }
 
   const data = detail;
+  const receiptItems = data?.items?.filter(isOrderReceiptItem);
   if (!data || !Number.isInteger(data.id) || Number(data.id) <= 0 ||
-      typeof data.total !== 'number' || !Number.isFinite(data.total)) {
+      typeof data.total !== 'number' || !Number.isFinite(data.total) ||
+      typeof data.created_at !== 'string' || !receiptItems ||
+      receiptItems.length !== data.items?.length) {
     checkoutEvent({ phase: 'uncertain' });
-    throw new Error('No pudimos confirmar la respuesta. Verifica el envio pendiente antes de volver a comprar.');
+    throw new Error('El pedido pudo haberse guardado, pero no pudimos mostrar su detalle. Consultá en Mi cuenta antes de volver a enviarlo.');
   }
   const order = {
     id: Number(data.id),
     total: Number(data.total),
+    created_at: data.created_at,
+    notes: data.notes ?? null,
+    items: receiptItems,
   };
   confirmPendingOrder(order);
   return order;

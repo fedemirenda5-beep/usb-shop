@@ -54,6 +54,13 @@ Los pedidos guardan el cliente comercial vinculado para conservar su historial.
 El catálogo sigue siendo público. `/products`, `/featured` y
 `/storefront/collections` entregan precios solo con sesión de comprador aprobado;
 los costos no se entregan al catálogo. `/orders` exige el mismo acceso.
+Al confirmar un pedido, la misma pantalla muestra la fecha, los productos, las
+cantidades y el total, sin agregar pasos al checkout. Los pedidos quedan
+asociados a la cuenta comercial y también se pueden volver a consultar desde
+**Mi cuenta > Ver pedidos realizados** mediante `/buyer/orders`; ese historial
+se carga solo cuando el cliente lo solicita. Cada pedido conserva una copia del
+nombre de cada producto para mostrar el detalle aunque el catálogo cambie. La
+migración de la API agrega ese campo sin reemplazar los pedidos existentes.
 Los avisos de solicitudes, aprobaciones y recuperación usan la configuración de
 correo existente. Los fallos de envío se registran sin revertir las operaciones.
 

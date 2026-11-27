@@ -2990,6 +2990,54 @@ input.button {
   color: #6d28d9;
 }
 
+.cart-order-details {
+  margin-top: 8px;
+}
+
+.cart-order-details > summary {
+  list-style: none;
+  cursor: pointer;
+  text-align: center;
+}
+
+.cart-order-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cart-order-receipt {
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid rgba(124, 58, 237, 0.25);
+  border-radius: 12px;
+  background: rgba(124, 58, 237, 0.06);
+  color: #172033;
+  text-align: left;
+  line-height: 1.5;
+}
+
+.cart-order-receipt p {
+  margin: 8px 0;
+}
+
+.cart-order-receipt ul {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cart-order-receipt li,
+.cart-order-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cart-order-receipt li span {
+  min-width: 0;
+}
+
 .cart-notice--error {
   border-color: rgba(248, 113, 113, 0.5);
   background: rgba(248, 113, 113, 0.1);

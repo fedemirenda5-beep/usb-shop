@@ -53,6 +53,7 @@ class BuyerAccessTests(unittest.TestCase):
                     self.assertNotIn('cost', product)
             result = self.client.post('/orders', json={'items': [{'product_id': 1, 'quantity': 1}], 'idempotency_key': 'buyer-denied-1234567890'})
             self.assertIn(result.status_code, (401, 403), result.text)
+            self.assertIn(self.client.get('/buyer/orders').status_code, (401, 403))
         hidden()
         self.register()
         hidden()
@@ -83,6 +84,58 @@ class BuyerAccessTests(unittest.TestCase):
         self.assertEqual(sync.json()['created'], 0)
         self.assertEqual(sync.json()['updated'], 0)
         self.assertEqual(self.activate(token).status_code, 400)
+
+    def test_buyer_order_history_is_private_and_keeps_product_name_snapshot(self):
+        token = self.invite()
+        self.assertEqual(self.activate(token).status_code, 200)
+        order = self.client.post('/orders', json={
+            'items': [{'product_id': 1, 'quantity': 2}],
+            'customer_phone': '2364574765',
+            'notes': 'Dejar en recepción',
+            'idempotency_key': 'buyer-history-order-123456',
+        })
+        self.assertEqual(order.status_code, 200, order.text)
+        receipt = order.json()
+        self.assertTrue(receipt['created_at'])
+        self.assertEqual(receipt['notes'], 'Dejar en recepción')
+        self.assertEqual(receipt['items'], [{
+            'name': 'Cable USB',
+            'quantity': 2,
+            'unit_price': 1000.0,
+        }])
+        retry = self.client.post('/orders', json={
+            'items': [{'product_id': 1, 'quantity': 2}],
+            'customer_phone': '2364574765',
+            'notes': 'Dejar en recepción',
+            'idempotency_key': 'buyer-history-order-123456',
+        })
+        self.assertEqual(retry.status_code, 200, retry.text)
+        self.assertEqual(retry.json(), receipt)
+        conn = main._connect()
+        try:
+            conn.execute("UPDATE products SET name = 'Cable USB actualizado' WHERE id = 1")
+            conn.commit()
+        finally:
+            conn.close()
+
+        history = self.client.get('/buyer/orders')
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertIn('no-store', history.headers['cache-control'])
+        self.assertEqual(len(history.json()), 1)
+        saved_order = history.json()[0]
+        self.assertEqual(saved_order['id'], order.json()['id'])
+        self.assertTrue(saved_order['created_at'])
+        self.assertEqual(saved_order['items'], [{
+            'name': 'Cable USB',
+            'quantity': 2,
+            'unit_price': 1000.0,
+        }])
+        self.assertEqual(saved_order['total'], 2000.0)
+
+        with patch.object(main, '_require_buyer', return_value={'customer_id': 2}):
+            other_buyer_history = self.client.get('/buyer/orders')
+        self.assertEqual(other_buyer_history.status_code, 200)
+        self.assertEqual(other_buyer_history.json(), [])
 
     def test_pending_can_be_linked_and_block_revokes_session_and_links(self):
         account = self.register()

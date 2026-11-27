@@ -4,6 +4,7 @@ import { useBuyer } from './BuyerSession';
 
 import Link from "next/link";
 import PendingOrderRecovery from './PendingOrderRecovery';
+import type { OrderResponse } from '@/lib/api';
 
 type CartProduct = {
   id: number;
@@ -27,6 +28,7 @@ type StorefrontCartPanelProps = {
   orderNotes: string;
   orderStatus: "idle" | "submitting" | "success" | "error";
   orderMessage: string | null;
+  orderReceipt: OrderResponse | null;
   stockNotice: string | null;
   cartNotice: string | null;
   showCheckoutForm: boolean;
@@ -53,6 +55,7 @@ export default function StorefrontCartPanel({
   orderNotes,
   orderStatus,
   orderMessage,
+  orderReceipt,
   stockNotice,
   cartNotice,
   showCheckoutForm,
@@ -69,6 +72,17 @@ export default function StorefrontCartPanel({
 }: StorefrontCartPanelProps) {
   const { approved } = useBuyer();
   if (!approved) return <a href="/mi-cuenta/">Ingresá para ver precios y comprar</a>;
+  const formatReceiptDate = (value: string) => {
+    const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+      ? value
+      : `${value.replace(" ", "T")}Z`;
+    return new Date(timestamp).toLocaleString("es-AR", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  };
+  const formatReceiptPrice = (value: number) => `$${value.toLocaleString("es-AR")}`;
   return (
     <>
       <PendingOrderRecovery />
@@ -125,10 +139,29 @@ export default function StorefrontCartPanel({
         <div
           className={`cart-notice ${
             orderStatus === "error" ? "cart-notice--error" : "cart-notice--success"
-          }`}
+          } ${orderStatus === "success" ? "cart-notice--receipt" : ""}`}
         >
           {orderMessage}
         </div>
+      ) : null}
+      {orderStatus === "success" && orderReceipt ? (
+        <details className="cart-order-details">
+          <summary className="button button--ghost">Ver pedido</summary>
+          <div className="cart-order-receipt">
+            <strong>Pedido #{orderReceipt.id}</strong>
+            <p>Fecha: {formatReceiptDate(orderReceipt.created_at)}</p>
+            <ul>
+              {orderReceipt.items.map((item, index) => (
+                <li key={`${orderReceipt.id}-${index}`}>
+                  <span>{item.quantity} × {item.name} ({formatReceiptPrice(item.unit_price)} c/u)</span>
+                  <strong>{formatReceiptPrice(item.quantity * item.unit_price)}</strong>
+                </li>
+              ))}
+            </ul>
+            {orderReceipt.notes && <p><strong>Observación:</strong> {orderReceipt.notes}</p>}
+            <p className="cart-order-total"><strong>Total</strong><strong>{formatReceiptPrice(orderReceipt.total)}</strong></p>
+          </div>
+        </details>
       ) : null}
 
       {cartItems.length > 0 ? (
