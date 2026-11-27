@@ -32,16 +32,8 @@ type AnalyticsMonth = {
   categories: AnalyticsMonthCategory[];
 };
 
-type AnalyticsCategoryTotal = {
-  category: string;
-  total: number;
-  count: number;
-};
-
 type ExpenseAnalytics = {
   months: AnalyticsMonth[];
-  categories: string[];
-  category_totals: AnalyticsCategoryTotal[];
   total: number;
   count: number;
   range: { start_month: string; end_month: string };
@@ -76,11 +68,6 @@ const compactMoney = (value: number) =>
     maximumFractionDigits: 1,
   }).format(value || 0);
 
-const percentChange = (current: number, previous: number) => {
-  if (previous === 0) return current === 0 ? 0 : 100;
-  return ((current - previous) / previous) * 100;
-};
-
 export default function GastosPage() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +81,9 @@ export default function GastosPage() {
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [analyticsError, setAnalyticsError] = useState('');
   const [analyticsMonths, setAnalyticsMonths] = useState(12);
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState('');
+  const [firstCompareMonth, setFirstCompareMonth] = useState('');
+  const [secondCompareMonth, setSecondCompareMonth] = useState('');
 
   const loadExpenses = useCallback(async (filters?: { startDate?: string; endDate?: string }) => {
     try {
@@ -134,10 +123,17 @@ export default function GastosPage() {
       }
       const data = (await res.json()) as ExpenseAnalytics;
       setAnalytics(data);
-      setSelectedCategory((current) => {
-        if (current && data.categories.includes(current)) return current;
-        return data.categories[0] || '';
-      });
+      const latestMonth = data.months[data.months.length - 1]?.month || '';
+      const previousMonth = data.months[data.months.length - 2]?.month || latestMonth;
+      setSelectedMonth((current) => (
+        data.months.some((month) => month.month === current) ? current : latestMonth
+      ));
+      setFirstCompareMonth((current) => (
+        data.months.some((month) => month.month === current) ? current : previousMonth
+      ));
+      setSecondCompareMonth((current) => (
+        data.months.some((month) => month.month === current) ? current : latestMonth
+      ));
     } catch (err) {
       setAnalyticsError(err instanceof Error ? err.message : 'Error cargando análisis');
     } finally {
@@ -210,73 +206,35 @@ export default function GastosPage() {
     await loadExpenses();
   };
 
-  const visibleTotal = useMemo(
-    () => expenses.reduce((acc, item) => acc + Number(item.amount || 0), 0),
-    [expenses]
-  );
-
-  const averageExpense = useMemo(
-    () => (expenses.length > 0 ? visibleTotal / expenses.length : 0),
-    [expenses, visibleTotal]
-  );
-
-  const topCategory = useMemo(() => {
-    if (expenses.length === 0) return 'Sin registros';
-    const totals = new Map<string, number>();
-    expenses.forEach((item) => {
-      const key = item.category?.trim() || 'Sin categoria';
-      totals.set(key, (totals.get(key) || 0) + Number(item.amount || 0));
-    });
-    return [...totals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Sin registros';
-  }, [expenses]);
-
   const monthlyMax = useMemo(
     () => Math.max(1, ...(analytics?.months.map((item) => item.total) || [1])),
     [analytics]
   );
 
-  const selectedCategorySeries = useMemo(() => {
-    const months = analytics?.months || [];
-    return months.map((month, index) => {
-      const total = month.categories.find((item) => item.category === selectedCategory)?.total || 0;
-      const previous = index > 0
-        ? (months[index - 1].categories.find((item) => item.category === selectedCategory)?.total || 0)
-        : 0;
-      return {
-        month: month.month,
-        label: month.label,
-        total,
-        previous,
-        delta: total - previous,
-        deltaPct: percentChange(total, previous),
-      };
+  const selectedMonthData = analytics?.months.find((month) => month.month === selectedMonth);
+  const firstMonthData = analytics?.months.find((month) => month.month === firstCompareMonth);
+  const secondMonthData = analytics?.months.find((month) => month.month === secondCompareMonth);
+  const categoryComparison = useMemo(() => {
+    const totals = new Map<string, { category: string; first: number; second: number }>();
+    (firstMonthData?.categories || []).forEach((item) => {
+      totals.set(item.category, { category: item.category, first: item.total, second: 0 });
     });
-  }, [analytics, selectedCategory]);
-
-  const selectedCategoryMax = useMemo(
-    () => Math.max(1, ...selectedCategorySeries.map((item) => item.total)),
-    [selectedCategorySeries]
+    (secondMonthData?.categories || []).forEach((item) => {
+      const existing = totals.get(item.category);
+      totals.set(item.category, {
+        category: item.category,
+        first: existing?.first || 0,
+        second: item.total,
+      });
+    });
+    return [...totals.values()]
+      .map((item) => ({ ...item, difference: item.second - item.first }))
+      .sort((a, b) => Math.max(b.first, b.second) - Math.max(a.first, a.second));
+  }, [firstMonthData, secondMonthData]);
+  const categoryCompareMax = Math.max(
+    1,
+    ...categoryComparison.flatMap((item) => [item.first, item.second])
   );
-
-  const selectedCategoryTotal = useMemo(
-    () => selectedCategorySeries.reduce((acc, item) => acc + item.total, 0),
-    [selectedCategorySeries]
-  );
-
-  const selectedCategoryAverage = useMemo(
-    () => (selectedCategorySeries.length > 0 ? selectedCategoryTotal / selectedCategorySeries.length : 0),
-    [selectedCategorySeries.length, selectedCategoryTotal]
-  );
-
-  const selectedCategoryPeak = useMemo(() => {
-    if (selectedCategorySeries.length === 0) return null;
-    return [...selectedCategorySeries].sort((a, b) => b.total - a.total)[0] || null;
-  }, [selectedCategorySeries]);
-
-  const latestMonth = analytics?.months[analytics.months.length - 1];
-  const previousMonth = analytics && analytics.months.length > 1 ? analytics.months[analytics.months.length - 2] : null;
-  const monthDelta = latestMonth && previousMonth ? latestMonth.total - previousMonth.total : 0;
-  const monthDeltaPct = latestMonth && previousMonth ? percentChange(latestMonth.total, previousMonth.total) : 0;
 
   return (
     <div className={styles.page}>
@@ -290,46 +248,15 @@ export default function GastosPage() {
       {error ? <div className={styles.errorBox}>{error}</div> : null}
       {analyticsError ? <div className={styles.errorBox}>{analyticsError}</div> : null}
 
-      <section className={styles.metricsGrid}>
-        <article className={styles.metricCard}>
-          <span>Total visible</span>
-          <strong>{money(visibleTotal)}</strong>
-          <p>Suma de los gastos filtrados en el listado.</p>
-        </article>
-        <article className={styles.metricCard}>
-          <span>Gasto del período</span>
-          <strong>{money(analytics?.total || 0)}</strong>
-          <p>{analytics ? `${analytics.count} registros en los últimos ${analyticsMonths} meses.` : 'Cargando análisis...'}</p>
-        </article>
-        <article className={styles.metricCard}>
-          <span>Último mes vs anterior</span>
-          <strong>{latestMonth ? money(latestMonth.total) : money(0)}</strong>
-          <p>
-            {latestMonth && previousMonth
-              ? `${monthDelta >= 0 ? '+' : ''}${money(monthDelta)} (${monthDeltaPct >= 0 ? '+' : ''}${monthDeltaPct.toFixed(1)}%)`
-              : 'Sin comparación disponible.'}
-          </p>
-        </article>
-        <article className={styles.metricCard}>
-          <span>Categoría principal</span>
-          <strong>{analytics?.category_totals[0]?.category || topCategory}</strong>
-          <p>
-            {analytics?.category_totals[0]
-              ? `${money(analytics.category_totals[0].total)} en el período analizado.`
-              : 'Sin datos en el período analizado.'}
-          </p>
-        </article>
-      </section>
-
       <section className={styles.analyticsGrid}>
         <article className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
-              <h2>Evolución mensual</h2>
-              <p>Total de gastos por mes para ver tendencia y picos.</p>
+              <h2>Gastos por mes</h2>
+              <p>Seleccioná un mes en el gráfico o en el detalle.</p>
             </div>
             <label className={styles.inlineSelect}>
-              Período
+              Mostrar
               <select
                 value={analyticsMonths}
                 onChange={(e) => setAnalyticsMonths(Number(e.target.value))}
@@ -347,9 +274,16 @@ export default function GastosPage() {
             <div className={styles.empty}>No hay datos para mostrar.</div>
           ) : (
             <>
-              <div className={styles.chartWrap} role="img" aria-label="Gráfico de gastos mensuales">
+              <div className={styles.chartWrap} role="group" aria-label="Gastos por mes">
                 {analytics.months.map((item) => (
-                  <div key={item.month} className={styles.chartColumn}>
+                  <button
+                    key={item.month}
+                    type="button"
+                    className={`${styles.chartColumn} ${item.month === selectedMonth ? styles.chartColumnSelected : ''}`}
+                    aria-pressed={item.month === selectedMonth}
+                    aria-label={`${item.label}: ${money(item.total)}`}
+                    onClick={() => setSelectedMonth(item.month)}
+                  >
                     <div className={styles.chartBarArea}>
                       <span className={styles.chartValue}>{item.total > 0 ? compactMoney(item.total) : ''}</span>
                       <div
@@ -359,12 +293,12 @@ export default function GastosPage() {
                       />
                     </div>
                     <span className={styles.chartLabel}>{item.label}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
               <div className={styles.chartLegend}>
-                <span>Total mensual</span>
-                <span>Máximo: {money(monthlyMax)}</span>
+                <span>Importe total de cada mes</span>
+                <span>Mes seleccionado: {selectedMonthData ? money(selectedMonthData.total) : money(0)}</span>
               </div>
             </>
           )}
@@ -373,94 +307,139 @@ export default function GastosPage() {
         <article className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
-              <h2>Comparar por categoría</h2>
-              <p>Elegí una categoría y compará cuánto se gastó mes a mes.</p>
+              <h2>Detalle del mes</h2>
+              <p>Total distribuido por rubro.</p>
             </div>
             <label className={styles.inlineSelect}>
-              Categoría
+              Mes
               <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                disabled={analyticsLoading || (analytics?.categories.length || 0) === 0}
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                disabled={analyticsLoading || !analytics?.months.length}
               >
-                {(analytics?.categories.length ? analytics.categories : ['Sin datos']).map((category) => (
-                  <option key={category} value={category}>{category}</option>
+                {(analytics?.months || []).map((month) => (
+                  <option key={month.month} value={month.month}>{month.label}</option>
                 ))}
               </select>
             </label>
           </div>
 
           {analyticsLoading ? (
-            <div className={styles.empty}>Cargando comparación...</div>
-          ) : !selectedCategory || selectedCategorySeries.length === 0 ? (
-            <div className={styles.empty}>No hay categorías para comparar en este período.</div>
+            <div className={styles.empty}>Cargando detalle...</div>
+          ) : !selectedMonthData || selectedMonthData.categories.length === 0 ? (
+            <div className={styles.empty}>No hay gastos registrados en este mes.</div>
           ) : (
             <>
-              <div className={styles.compareMetrics}>
-                <div className={styles.compareMetric}>
-                  <span>Total categoría</span>
-                  <strong>{money(selectedCategoryTotal)}</strong>
-                </div>
-                <div className={styles.compareMetric}>
-                  <span>Promedio mensual</span>
-                  <strong>{money(selectedCategoryAverage)}</strong>
-                </div>
-                <div className={styles.compareMetric}>
-                  <span>Mes más alto</span>
-                  <strong>{selectedCategoryPeak?.label || '-'}</strong>
-                  <small>{selectedCategoryPeak ? money(selectedCategoryPeak.total) : ''}</small>
-                </div>
+              <div className={styles.monthSummary}>
+                <strong>{money(selectedMonthData.total)}</strong>
+                <span>{selectedMonthData.count} gastos en total</span>
               </div>
-
-              <div className={styles.chartWrap} role="img" aria-label={`Gráfico mensual de ${selectedCategory}`}>
-                {selectedCategorySeries.map((item) => (
-                  <div key={item.month} className={styles.chartColumn}>
-                    <div className={styles.chartBarArea}>
-                      <span className={styles.chartValue}>{item.total > 0 ? compactMoney(item.total) : ''}</span>
-                      <div
-                        className={`${styles.chartBar} ${styles.chartBarCompare}`}
-                        style={{ height: `${Math.max(item.total > 0 ? 6 : 2, (item.total / selectedCategoryMax) * 100)}%` }}
-                        title={`${item.label}: ${money(item.total)}`}
-                      />
+              <div className={styles.monthCategoryList}>
+                {selectedMonthData.categories.map((item) => (
+                  <div className={styles.monthCategory} key={item.category}>
+                    <div className={styles.monthCategoryHeading}>
+                      <span>{item.category}</span>
+                      <strong>{money(item.total)}</strong>
                     </div>
-                    <span className={styles.chartLabel}>{item.label}</span>
+                    <div className={styles.monthCategoryTrack}>
+                      <span style={{ width: `${selectedMonthData.total > 0 ? (item.total / selectedMonthData.total) * 100 : 0}%` }} />
+                    </div>
                   </div>
                 ))}
-              </div>
-
-              <div className={styles.compareTableWrap}>
-                <table className={styles.compareTable}>
-                  <thead>
-                    <tr>
-                      <th>Mes</th>
-                      <th>Gasto</th>
-                      <th>Variación</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedCategorySeries.map((item, index) => {
-                      const deltaClass = item.delta > 0 ? styles.deltaUp : item.delta < 0 ? styles.deltaDown : styles.deltaFlat;
-                      return (
-                        <tr key={item.month}>
-                          <td>{item.label}</td>
-                          <td>{money(item.total)}</td>
-                          <td className={deltaClass}>
-                            {index === 0
-                              ? '—'
-                              : `${item.delta > 0 ? '+' : ''}${money(item.delta)} (${item.deltaPct > 0 ? '+' : ''}${item.deltaPct.toFixed(1)}%)`}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
               </div>
             </>
           )}
         </article>
+
+        <article className={`${styles.panel} ${styles.widePanel}`}>
+          <div className={styles.panelHeader}>
+            <div>
+              <h2>Comparar dos meses</h2>
+              <p>Importes por rubro y diferencia entre ambos meses.</p>
+            </div>
+            <div className={styles.compareControls}>
+              <label className={styles.inlineSelect}>
+                Mes 1
+                <select
+                  value={firstCompareMonth}
+                  onChange={(e) => setFirstCompareMonth(e.target.value)}
+                  disabled={analyticsLoading || !analytics?.months.length}
+                >
+                  {(analytics?.months || []).map((month) => (
+                    <option key={month.month} value={month.month} disabled={month.month === secondCompareMonth}>
+                      {month.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.inlineSelect}>
+                Mes 2
+                <select
+                  value={secondCompareMonth}
+                  onChange={(e) => setSecondCompareMonth(e.target.value)}
+                  disabled={analyticsLoading || !analytics?.months.length}
+                >
+                  {(analytics?.months || []).map((month) => (
+                    <option key={month.month} value={month.month} disabled={month.month === firstCompareMonth}>
+                      {month.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {analyticsLoading ? (
+            <div className={styles.empty}>Cargando comparación...</div>
+          ) : !firstMonthData || !secondMonthData || categoryComparison.length === 0 ? (
+            <div className={styles.empty}>No hay gastos para comparar en estos meses.</div>
+          ) : (
+            <div className={styles.compareTableWrap}>
+              <table className={styles.compareTable}>
+                <thead>
+                  <tr>
+                    <th>Rubro</th>
+                    <th>{firstMonthData.label}</th>
+                    <th>{secondMonthData.label}</th>
+                    <th>Diferencia</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categoryComparison.map((item) => {
+                    const deltaClass = item.difference > 0
+                      ? styles.deltaUp
+                      : item.difference < 0 ? styles.deltaDown : styles.deltaFlat;
+                    return (
+                      <tr key={item.category}>
+                        <td>{item.category}</td>
+                        <td>
+                          <span>{money(item.first)}</span>
+                          <span className={styles.compareTrack}>
+                            <span style={{ width: `${(item.first / categoryCompareMax) * 100}%` }} />
+                          </span>
+                        </td>
+                        <td>
+                          <span>{money(item.second)}</span>
+                          <span className={styles.compareTrack}>
+                            <span className={styles.compareTrackSecond} style={{ width: `${(item.second / categoryCompareMax) * 100}%` }} />
+                          </span>
+                        </td>
+                        <td className={deltaClass}>
+                          {item.difference > 0 ? '+' : ''}{money(item.difference)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </article>
       </section>
 
-      <section className={styles.contentGrid}>
+      <details className={styles.collapsibleSection}>
+        <summary>Herramientas de gastos</summary>
+        <section className={styles.contentGrid}>
         <article className={styles.panel}>
           <div className={styles.panelHeader}>
             <div>
@@ -547,9 +526,12 @@ export default function GastosPage() {
             </div>
           </form>
         </article>
-      </section>
+        </section>
+      </details>
 
-      <section className={styles.tablePanel}>
+      <details className={styles.collapsibleSection}>
+        <summary>Ver movimientos individuales</summary>
+        <section className={styles.tablePanel}>
         <div className={styles.panelHeader}>
           <div>
             <h2>Últimos gastos cargados</h2>
@@ -587,7 +569,8 @@ export default function GastosPage() {
             </table>
           )}
         </div>
-      </section>
+        </section>
+      </details>
     </div>
   );
 }
