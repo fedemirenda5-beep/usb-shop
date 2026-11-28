@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - release
-      - "deploy-*"
     paths:
       - "usbshop-web/app/usbshop/**"
       - ".github/workflows/firebase-hosting.yml"
