@@ -126,6 +126,16 @@ const formatMargin = (value: number) => {
   return String(Number(value.toFixed(2)));
 };
 
+const updateCostAndPrice = (prev: ProductFormState, costValue: string): ProductFormState => {
+  const next = { ...prev, cost: costValue };
+  const cost = parseDecimal(costValue);
+  const margin = parseDecimal(prev.margin);
+  if (Number.isFinite(cost) && Number.isFinite(margin)) {
+    next.price = toDecimalString(Number((cost * (1 + margin / 100)).toFixed(2)));
+  }
+  return next;
+};
+
 const dedupeImageValues = (values: string[]) => {
   const normalized = values.map((value) => value.trim()).filter(Boolean);
   return Array.from(new Set(normalized)).slice(0, MAX_PRODUCT_IMAGES);
@@ -364,8 +374,12 @@ export function ProductForm({
         return next;
       }
 
+      if (name === 'cost') {
+        return updateCostAndPrice(prev, nextValue);
+      }
+
       const price = parseDecimal(name === 'price' ? nextValue : prev.price);
-      const cost = parseDecimal(name === 'cost' ? nextValue : prev.cost);
+      const cost = parseDecimal(prev.cost);
       if (Number.isFinite(price) && Number.isFinite(cost)) {
         next.margin = formatMargin(calculateMargin(cost, price));
       }
