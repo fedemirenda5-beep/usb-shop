@@ -17,6 +17,7 @@ const products = Array.from({ length: 210 }, (_, i) => ({
       await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.pathname === '/usbshop-config.json') return route.fulfill({ json: { apiBaseUrl: 'http://127.0.0.1:8000' } });
+        if (url.pathname === '/buyer/me') return route.fulfill({ json: { id: 1, name: 'Cliente', email: 'cliente@example.com', phone: '1112345678', status: 'approved', customer_id: 1 } });
         if (url.pathname === '/products') {
           if (url.searchParams.get('sort') === 'discover') {
             discoveryRequests.push(url);
@@ -30,7 +31,7 @@ const products = Array.from({ length: 210 }, (_, i) => ({
         }
         if (url.pathname === '/featured') return route.fulfill({ json: products.slice(0, 10) });
         if (url.pathname === '/categories') return route.fulfill({ json: ['Audio', 'Hogar', 'Cables', 'Juguetes'].map((name, i) => ({ id: i + 1, name })) });
-        if (url.pathname === '/storefront/collections') return route.fulfill({ json: { new_arrivals: products.slice(0, 4), restocked: products.slice(2, 6) } });
+        if (url.pathname === '/storefront/collections') return route.fulfill({ json: { new_arrivals: products.slice(20, 24), restocked: products.slice(24, 28) } });
         if (url.origin !== base) return route.fulfill({ json: [] });
         return route.continue();
       });
@@ -39,6 +40,9 @@ const products = Array.from({ length: 210 }, (_, i) => ({
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(base);
       const discovery = page.locator('#descubri-productos');
+      await page.locator('#catalogo .product-card').first().waitFor();
+      assert.equal(discoveryRequests.length, 0, 'Defer discovery products while the section is far below the fold');
+      await discovery.scrollIntoViewIfNeeded();
       await discovery.locator('.product-card:not(.product-skeleton)').first().waitFor();
       const names = area => area.locator('.product-title').allTextContents();
       const first = await names(discovery);

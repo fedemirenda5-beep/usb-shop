@@ -25,6 +25,7 @@ export default function ProductDiscovery<T extends DiscoveryItem>({
   const state = useRef({ seed: 0, offset: 0, queue: [] as T[], more: true, seen: new Set<number>() });
   const request = useRef<AbortController | null>(null);
   const loaded = useRef(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
 
   const showOthers = async () => {
     if (request.current) return;
@@ -71,8 +72,28 @@ export default function ProductDiscovery<T extends DiscoveryItem>({
   };
 
   useEffect(() => {
-    if (ready && !loaded.current) void showOthers();
-    return () => { request.current?.abort(); request.current = null; };
+    if (!ready || loaded.current) return;
+    const section = sectionRef.current;
+    if (!section) return;
+    let observer: IntersectionObserver | null = null;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      void showOthers();
+    } else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer?.disconnect();
+          void showOthers();
+        }
+      }, { rootMargin: '320px 0px' });
+      observer.observe(section);
+    }
+
+    return () => {
+      observer?.disconnect();
+      request.current?.abort();
+      request.current = null;
+    };
   }, [ready]);
 
   useStorefrontInventory(products, inventory => {
@@ -80,7 +101,7 @@ export default function ProductDiscovery<T extends DiscoveryItem>({
   }, () => setError(true));
 
   return (
-    <section id="descubri-productos" className="section">
+    <section ref={sectionRef} id="descubri-productos" className="section">
       <div className="section-header">
         <div>
           <p className="section-kicker">Más variedad para tu negocio</p>
