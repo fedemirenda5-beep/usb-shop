@@ -9442,6 +9442,11 @@ def admin_create_invoice(
     budget_invoice_id = int(payload.get("budget_invoice_id") or 0)
     if budget_invoice_id and document_type != "FACTURA":
         raise HTTPException(400, "El presupuesto solo puede convertirse en factura")
+    budget_edit_invoice_id = int(payload.get("budget_edit_invoice_id") or 0)
+    if budget_invoice_id and budget_edit_invoice_id:
+        raise HTTPException(400, "No se puede editar y convertir un presupuesto en la misma operacion")
+    if budget_edit_invoice_id and document_type != "PRESUPUESTO":
+        raise HTTPException(400, "La edicion solo admite presupuestos")
     expected_sale_invoice_id = int(payload.get("expected_sale_invoice_id") or 0)
     if expected_sale_invoice_id and (
         document_type != "NOTA_CREDITO" or len(items) != 1
@@ -9476,18 +9481,23 @@ def admin_create_invoice(
         _ensure_sellers_table(conn)
         _lock_inventory(conn)
         budget = None
-        if budget_invoice_id:
+        is_budget_edit = budget_edit_invoice_id > 0
+        budget_record_id = budget_edit_invoice_id or budget_invoice_id
+        if budget_record_id:
+            budget_lock_clause = " FOR UPDATE" if DB_IS_POSTGRES else ""
             budget = conn.execute(
-                "SELECT id, document_type, external_ref FROM invoices WHERE id = ?",
-                (budget_invoice_id,),
+                "SELECT id, document_type, external_ref, created_at FROM invoices WHERE id = ?" + budget_lock_clause,
+                (budget_record_id,),
             ).fetchone()
             if budget is None:
                 raise HTTPException(404, "Presupuesto no encontrado")
             if str(budget["document_type"] or "").strip().upper() != "PRESUPUESTO":
+                if is_budget_edit:
+                    raise HTTPException(409, "El presupuesto ya fue procesado y no se puede editar")
                 raise HTTPException(409, "El presupuesto ya fue procesado. Revisa el comprobante emitido.")
             linked_order = conn.execute(
                 "SELECT id FROM web_orders WHERE confirmed_invoice_id = ?",
-                (budget_invoice_id,),
+                (budget_record_id,),
             ).fetchone()
             if linked_order:
                 linked_order_id = int(linked_order["id"])
@@ -9496,6 +9506,8 @@ def admin_create_invoice(
                 if consignment_id:
                     raise HTTPException(400, "El presupuesto de un pedido web no puede vincularse a una consignacion")
                 order_id = linked_order_id
+            if is_budget_edit:
+                created_at = str(budget["created_at"] or created_at)
         if consignment_request_key:
             previous = conn.execute('SELECT * FROM consignment_invoice_requests WHERE request_key = ?', (consignment_request_key,)).fetchone()
             if previous:
@@ -9775,7 +9787,7 @@ def admin_create_invoice(
             customer["phone"],
         )
         if budget is not None:
-            invoice_id = budget_invoice_id
+            invoice_id = budget_record_id
             conn.execute(
                 """UPDATE invoices SET
                     customer_id = ?, total = ?, special_discount = ?, created_at = ?,
@@ -9935,6 +9947,20 @@ def admin_create_invoice(
         }
     finally:
         conn.close()
+
+
+@app.put("/admin/invoices/{invoice_id}/budget")
+def admin_edit_budget(
+    invoice_id: int,
+    request: Request,
+    payload: dict = Body(...),
+    session_token: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
+) -> dict:
+    return admin_create_invoice(
+        request,
+        session_token,
+        {**payload, "budget_edit_invoice_id": invoice_id, "document_type": "PRESUPUESTO"},
+    )
 
 
 @app.get("/admin/invoices/{invoice_id}")

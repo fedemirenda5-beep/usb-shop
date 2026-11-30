@@ -59,6 +59,45 @@ class BudgetConversionTests(unittest.TestCase):
         self.assertEqual(self.document(budget['id']), original)
         self.assertEqual(self.stock()[0], 10)
 
+    def test_editing_budget_updates_items_without_changing_document_or_stock(self):
+        budget = self.invoice(quantity=3, kind='PRESUPUESTO', created_at='2025-01-02T03:04:05')
+        original_ref = budget['external_ref']
+        result = main.admin_edit_budget(budget['id'], None, {
+            'customer_id': 1,
+            'seller_id': 1,
+            'sale_mode': 'CONTADO',
+            'price_list': 0,
+            'payment_method': 'EFECTIVO',
+            'created_at': '2026-07-08T09:10:11',
+            'special_discount': 200,
+            'notes': 'Se agrego un producto',
+            'items': [
+                {'product_id': 1, 'quantity': 2, 'unit_price': 1200},
+                {'product_id': 2, 'quantity': 1, 'unit_price': 2000},
+            ],
+        }, None)
+        header, items, count, movements = self.document(budget['id'])
+        self.assertEqual(result['id'], budget['id'])
+        self.assertEqual((count, header['document_type'], header['total']), (1, 'PRESUPUESTO', 4200))
+        self.assertEqual(header['external_ref'], original_ref)
+        self.assertEqual(header['created_at'], '2025-01-02T03:04:05')
+        self.assertEqual(header['notes'], 'Se agrego un producto')
+        self.assertEqual([(item['product_id'], item['quantity'], item['unit_price']) for item in items],
+                         [(1, 2, 1200), (2, 1, 2000)])
+        self.assertEqual(self.stock()[0], 10)
+        self.assertEqual(movements, [])
+
+    def test_only_unprocessed_budgets_can_be_edited(self):
+        budget = self.invoice(quantity=1, kind='PRESUPUESTO')
+        main.admin_confirm_invoice(budget['id'], None, None)
+        with self.assertRaises(HTTPException) as processed:
+            main.admin_edit_budget(budget['id'], None, {
+                'customer_id': 1,
+                'seller_id': 1,
+                'items': [{'product_id': 1, 'quantity': 1, 'unit_price': 1000}],
+            }, None)
+        self.assertEqual(processed.exception.status_code, 409)
+
     def test_failure_after_header_update_rolls_back_budget_and_items(self):
         budget = self.invoice(quantity=3, kind='PRESUPUESTO')
         original = self.document(budget['id'])

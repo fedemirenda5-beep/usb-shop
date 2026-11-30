@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { usePageResume } from '@/hooks/usePageResume';
 import { fetchApiResponse, getApiBaseUrl, getFriendlyApiError, loadRuntimeConfig, resolveImageUrl } from '@/lib/api';
 import { ADMIN_LIMITS } from '../adminConfig';
-import { argentinaDateTimeLocalToIso, getArgentinaNowDateTimeLocalInput } from '@/lib/datetime';
+import { argentinaDateTimeLocalToIso, getArgentinaNowDateTimeLocalInput, toArgentinaDateTimeLocalInput } from '@/lib/datetime';
 import styles from '../comprobantes/comprobantes.module.css';
 import { consignmentRequest, type Consignment, type ConsignmentDetail } from '@/lib/consignments';
 import { createOrderIdempotencyKey } from '@/lib/api';
@@ -58,6 +58,7 @@ type BudgetDraft = {
     id: number;
     customer_id?: number | null;
     customer_name: string;
+    created_at?: string | null;
     seller_id?: number | null;
     document_type?: string | null;
     sale_mode?: string | null;
@@ -254,6 +255,7 @@ export default function GenerarComprobantePage() {
   const searchParams = useSearchParams();
   const orderIdParam = Number(searchParams?.get('order_id') || 0);
   const budgetInvoiceIdParam = Number(searchParams?.get('budget_invoice_id') || 0);
+  const budgetEditIdParam = Number(searchParams?.get('budget_edit_id') || 0);
   const customerIdParam = Number(searchParams?.get('customer_id') || 0);
   const returnImei = searchParams?.get('return_imei') || '';
   const returnInvoiceId = Number(searchParams?.get('return_invoice_id') || 0);
@@ -410,7 +412,7 @@ export default function GenerarComprobantePage() {
   }, []);
 
   useEffect(() => {
-    if (!orderIdParam || budgetInvoiceIdParam || returnImei) return;
+    if (!orderIdParam || budgetInvoiceIdParam || budgetEditIdParam || returnImei) return;
     const prefill = async () => {
       try {
         const res = await fetchApiResponse(`/admin/orders/${orderIdParam}`);
@@ -446,13 +448,14 @@ export default function GenerarComprobantePage() {
       }
     };
     void prefill();
-  }, [orderIdParam, budgetInvoiceIdParam, returnImei]);
+  }, [orderIdParam, budgetInvoiceIdParam, budgetEditIdParam, returnImei]);
 
   useEffect(() => {
-    if (!budgetInvoiceIdParam || returnImei) return;
+    const budgetId = budgetEditIdParam || budgetInvoiceIdParam;
+    if (!budgetId || returnImei) return;
     const prefillBudget = async () => {
       try {
-        const res = await fetchApiResponse(`/admin/invoices/${budgetInvoiceIdParam}`);
+        const res = await fetchApiResponse(`/admin/invoices/${budgetId}`);
         if (!res.ok) throw new Error('No se pudo cargar el presupuesto');
         const draft = (await res.json()) as BudgetDraft;
         const invoice = draft.invoice;
@@ -471,12 +474,12 @@ export default function GenerarComprobantePage() {
         setForm({
           order_id: '',
           customer_id: invoice.customer_id ? String(invoice.customer_id) : '',
-          document_type: 'FACTURA',
+          document_type: budgetEditIdParam ? 'PRESUPUESTO' : 'FACTURA',
           sale_mode: invoice.sale_mode || 'CONTADO',
           seller_id: invoice.seller_id ? String(invoice.seller_id) : '',
           price_list: String(invoice.price_list ?? 0),
           payment_method: invoice.payment_method || 'EFECTIVO',
-          created_at: nowInputValue(),
+          created_at: budgetEditIdParam ? toArgentinaDateTimeLocalInput(invoice.created_at) : nowInputValue(),
           due_date: toDateInputValue(invoice.due_date),
           notes: invoice.notes || '',
           special_discount_percent: String(loadedDiscountPercent),
@@ -496,10 +499,10 @@ export default function GenerarComprobantePage() {
       }
     };
     void prefillBudget();
-  }, [budgetInvoiceIdParam, returnImei]);
+  }, [budgetInvoiceIdParam, budgetEditIdParam, returnImei]);
 
   useEffect(() => {
-    if (!customerIdParam || orderIdParam || budgetInvoiceIdParam || returnImei) return;
+    if (!customerIdParam || orderIdParam || budgetInvoiceIdParam || budgetEditIdParam || returnImei) return;
     void (async () => {
       try {
         const matchedCustomers = await fetchCustomersByIds([customerIdParam]);
@@ -517,7 +520,7 @@ export default function GenerarComprobantePage() {
         setError(getFriendlyApiError(err, 'No se pudo cargar el cliente'));
       }
     })();
-  }, [customerIdParam, orderIdParam, budgetInvoiceIdParam, returnImei]);
+  }, [customerIdParam, orderIdParam, budgetInvoiceIdParam, budgetEditIdParam, returnImei]);
 
   useEffect(() => {
     if (!returnImei) return;
@@ -1247,6 +1250,7 @@ export default function GenerarComprobantePage() {
       }
       const payload = {
         budget_invoice_id: budgetInvoiceIdParam || null,
+        budget_edit_invoice_id: budgetEditIdParam || null,
         expected_sale_invoice_id: returnImei ? returnInvoiceId : null,
         consignment_id: form.document_type === 'FACTURA' && !form.order_id ? consignmentId || null : null,
         order_id: form.order_id ? Number(form.order_id) : null,
@@ -1269,16 +1273,19 @@ export default function GenerarComprobantePage() {
       };
       const fingerprint = JSON.stringify(payload);
       if (invoiceAttempt.current?.fingerprint !== fingerprint) invoiceAttempt.current = { fingerprint, key: createOrderIdempotencyKey() };
-      const res = await fetchApiResponse('/admin/invoices', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, idempotency_key: invoiceAttempt.current.key }),
-      });
+      const res = await fetchApiResponse(
+        budgetEditIdParam ? `/admin/invoices/${budgetEditIdParam}/budget` : '/admin/invoices',
+        {
+          method: budgetEditIdParam ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, idempotency_key: invoiceAttempt.current.key }),
+        },
+      );
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'No se pudo crear el comprobante');
+      if (!res.ok) throw new Error(data.detail || 'No se pudo guardar el comprobante');
       router.push(`/admin/comprobantes?created=${data.id}`);
     } catch (err) {
-      setError(getFriendlyApiError(err, 'Error creando comprobante'));
+      setError(getFriendlyApiError(err, budgetEditIdParam ? 'Error editando presupuesto' : 'Error creando comprobante'));
     } finally {
       invoiceSubmitting.current = false;
       setCreating(false);
@@ -1331,10 +1338,11 @@ export default function GenerarComprobantePage() {
         <section className={styles.createPanel}>
           <div className={styles.createHeader}>
             <div>
-              <h2>Emitir comprobante real</h2>
+              <h2>{budgetEditIdParam ? `Editar presupuesto #${budgetEditIdParam}` : 'Emitir comprobante real'}</h2>
               <p>{documentBehavior}</p>
               <p className={styles.modelNote}>Modelo activo en web: tipo, fecha/hora, lista de precios, forma de pago, vencimiento, vendedor y comisión.</p>
               {form.order_id ? <p className={styles.orderDraftInfo}>Pedido web #{form.order_id} cargado como borrador editable.</p> : null}
+              {budgetEditIdParam ? <p className={styles.orderDraftInfo}>Los cambios actualizan este presupuesto sin generar otro comprobante ni mover stock.</p> : null}
               {budgetInvoiceIdParam ? <p className={styles.orderDraftInfo}>Al emitir, el presupuesto #{budgetInvoiceIdParam} se convierte en factura y queda un único comprobante.</p> : null}
             </div>
           </div>
@@ -1394,7 +1402,7 @@ export default function GenerarComprobantePage() {
               </label>
               <label>
                 Tipo de comprobante
-                <select disabled={Boolean(returnImei || budgetInvoiceIdParam)} value={form.document_type} onChange={(e) => setForm((current) => ({ ...current, document_type: e.target.value }))}>
+                <select disabled={Boolean(returnImei || budgetInvoiceIdParam || budgetEditIdParam)} value={form.document_type} onChange={(e) => setForm((current) => ({ ...current, document_type: e.target.value }))}>
                   <option value="FACTURA">Factura</option>
                   <option value="NOTA_CREDITO">Nota de crédito</option>
                   <option value="PRESUPUESTO">Presupuesto</option>
@@ -1415,7 +1423,7 @@ export default function GenerarComprobantePage() {
               </label>}
               <label>
                 Fecha y hora
-                <input type="datetime-local" value={form.created_at} onChange={(e) => setForm((current) => ({ ...current, created_at: e.target.value }))} />
+                <input type="datetime-local" value={form.created_at} disabled={Boolean(budgetEditIdParam)} onChange={(e) => setForm((current) => ({ ...current, created_at: e.target.value }))} />
               </label>
               <label>
                 Modalidad
@@ -1809,7 +1817,7 @@ export default function GenerarComprobantePage() {
               </div>
             </div>
             <div className={styles.formActions}>
-              <button type="button" disabled={Boolean(returnImei)} className={styles.secondaryButton} onClick={() => {
+              <button type="button" disabled={Boolean(returnImei || budgetEditIdParam)} className={styles.secondaryButton} onClick={() => {
                 setScannedDraft(null);
                 setProductSearch('');
                 setSearchQuantities({});
@@ -1821,7 +1829,7 @@ export default function GenerarComprobantePage() {
                 className={styles.createButton}
                 disabled={creating || (!form.customer_id && !canSubmitWithoutCustomer) || form.items.length === 0}
               >
-                {creating ? 'Guardando...' : form.document_type === 'CONSIGNACION' ? 'Registrar consignación' : form.document_type === 'PRESUPUESTO' ? 'Guardar presupuesto' : form.document_type === 'NOTA_CREDITO' ? 'Emitir nota de crédito' : 'Emitir factura'}
+                {creating ? 'Guardando...' : budgetEditIdParam ? 'Guardar cambios' : form.document_type === 'CONSIGNACION' ? 'Registrar consignación' : form.document_type === 'PRESUPUESTO' ? 'Guardar presupuesto' : form.document_type === 'NOTA_CREDITO' ? 'Emitir nota de crédito' : 'Emitir factura'}
               </button>
             </div>
           </form>

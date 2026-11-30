@@ -659,32 +659,41 @@ export default function ComprobantesPage() {
                     </button>
                   ) : null}
                   {detail.invoice.document_type === 'PRESUPUESTO' ? (
-                    <button
-                      type="button"
-                      className={styles.confirmButton}
-                      onClick={() =>
-                        requestConfirmInvoice({
-                          id: detail.invoice.id,
-                          customer_id: detail.invoice.customer_id,
-                          customer_name: detail.invoice.customer_name,
-                          seller_id: detail.invoice.seller_id,
-                          seller_name: detail.invoice.seller_name,
-                          total: detail.invoice.total,
-                          created_at: detail.invoice.created_at,
-                          document_type: detail.invoice.document_type,
-                          sale_mode: detail.invoice.sale_mode,
-                          price_list: detail.invoice.price_list,
-                          due_date: detail.invoice.due_date,
-                          notes: detail.invoice.notes,
-                          payment_method: detail.invoice.payment_method,
-                          commission_amount: detail.invoice.commission_amount,
-                          special_discount: detail.invoice.special_discount,
-                          web_order_id: detail.invoice.web_order_id,
-                        })
-                      }
-                    >
-                      Revisar y facturar
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className={styles.secondaryButton}
+                        onClick={() => router.push(`/admin/generar-comprobante?budget_edit_id=${detail.invoice.id}`)}
+                      >
+                        Editar presupuesto
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.confirmButton}
+                        onClick={() =>
+                          requestConfirmInvoice({
+                            id: detail.invoice.id,
+                            customer_id: detail.invoice.customer_id,
+                            customer_name: detail.invoice.customer_name,
+                            seller_id: detail.invoice.seller_id,
+                            seller_name: detail.invoice.seller_name,
+                            total: detail.invoice.total,
+                            created_at: detail.invoice.created_at,
+                            document_type: detail.invoice.document_type,
+                            sale_mode: detail.invoice.sale_mode,
+                            price_list: detail.invoice.price_list,
+                            due_date: detail.invoice.due_date,
+                            notes: detail.invoice.notes,
+                            payment_method: detail.invoice.payment_method,
+                            commission_amount: detail.invoice.commission_amount,
+                            special_discount: detail.invoice.special_discount,
+                            web_order_id: detail.invoice.web_order_id,
+                          })
+                        }
+                      >
+                        Revisar y facturar
+                      </button>
+                    </>
                   ) : null}
                   <button
                     type="button"
