@@ -117,7 +117,7 @@ const CART_STORAGE_KEY = "usbshop_cart_v1";
 const CART_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 const PRODUCTS_CACHE_KEY = "usbshop_products_cache_v11";
 const FEATURED_CACHE_KEY = "usbshop_featured_cache_v10";
-const COLLECTIONS_CACHE_KEY = "usbshop_collections_cache_v1";
+const COLLECTIONS_CACHE_KEY = "usbshop_collections_cache_v2";
 const PRODUCTS_CACHE_TTL_MS = 5 * 60 * 1000;
 const COLLECTIONS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const NEW_ARRIVAL_PIN_WINDOW_DAYS = 21;
@@ -814,7 +814,7 @@ export default function HomeClient({
         setCollectionsLoading(false);
       }
       return fetchWithRetry<{ new_arrivals: Product[]; restocked: Product[] }>(
-        "/storefront/collections",
+        "/storefront/collections?new_arrivals_limit=10",
         STOREFRONT_BASE_ATTEMPTS,
         STOREFRONT_RETRY_DELAY_MS,
         STOREFRONT_COLLECTIONS_TIMEOUT_MS

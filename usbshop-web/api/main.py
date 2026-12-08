@@ -5808,13 +5808,19 @@ def featured_products(limit: int = 8, buyer_token: Optional[str] = Cookie(None, 
 
 
 @app.get("/storefront/collections")
-def storefront_collections(buyer_token: Optional[str] = Cookie(None, alias=customer_access.COOKIE)) -> dict:
+def storefront_collections(
+    buyer_token: Optional[str] = Cookie(None, alias=customer_access.COOKIE),
+    new_arrivals_limit: int = 4,
+) -> dict:
     conn = _connect()
     try:
         _ensure_product_bundle_support(conn)
         reserved = _fetch_reserved_stock(conn)
         return {
-            "new_arrivals": _buyer_catalog(_storefront_collection(4, "new", conn, reserved), buyer_token),
+            "new_arrivals": _buyer_catalog(
+                _storefront_collection(min(10, max(1, new_arrivals_limit)), "new", conn, reserved),
+                buyer_token,
+            ),
             "restocked": _buyer_catalog(_storefront_collection(4, "restocked", conn, reserved), buyer_token),
         }
     finally:

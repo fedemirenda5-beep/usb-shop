@@ -124,8 +124,8 @@ class ShowcaseTests(unittest.TestCase):
         with patch.object(main.DBConn, 'execute', track), patch.object(
             main, '_fetch_reserved_stock', return_value={}
         ) as reservations:
-            result = main.storefront_collections()
-        self.assertEqual(len(result['new_arrivals']), 4)
+            result = main.storefront_collections(new_arrivals_limit=10)
+        self.assertEqual(len(result['new_arrivals']), 10)
         self.assertEqual(fetched[0], 16)
         self.assertTrue(all(count <= 16 for count in fetched))
         reservations.assert_called_once()
