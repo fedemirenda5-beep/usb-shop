@@ -239,6 +239,7 @@ export function ProductForm({
   });
   const [barcodeInput, setBarcodeInput] = useState('');
   const [barcodeMessage, setBarcodeMessage] = useState('');
+  const barcodeAutoAddTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [imeiScan, setImeiScan] = useState('');
   const [imeiScanMessage, setImeiScanMessage] = useState('');
   const imeiScanRef = useRef<HTMLInputElement>(null);
@@ -304,6 +305,14 @@ export function ProductForm({
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (barcodeAutoAddTimeoutRef.current) {
+        clearTimeout(barcodeAutoAddTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const isUploadingAnyImage = uploadingSlots.some(Boolean);
   const selectedCategory = categories.find((category) => String(category.id) === formData.category_id);
   const isCellphonesCategory = !formData.is_bundle && normalizeCategoryName(selectedCategory?.name || '') === 'celulares';
@@ -326,8 +335,8 @@ export function ProductForm({
     addBarcode();
   };
 
-  const addBarcode = () => {
-    const value = barcodeInput.trim();
+  const appendBarcode = (rawValue: string) => {
+    const value = rawValue.trim();
     if (!value) return;
     if (barcodes.includes(value)) {
       setBarcodeMessage('Este codigo de barras ya esta cargado.');
@@ -336,6 +345,14 @@ export function ProductForm({
     setBarcodes((current) => [...current, value]);
     setBarcodeInput('');
     setBarcodeMessage(`Codigo ${value} agregado.`);
+  };
+
+  const addBarcode = () => {
+    if (barcodeAutoAddTimeoutRef.current) {
+      clearTimeout(barcodeAutoAddTimeoutRef.current);
+      barcodeAutoAddTimeoutRef.current = null;
+    }
+    appendBarcode(barcodeInput);
   };
 
   const handleFieldChange = (name: keyof ProductFormState, value: string | boolean) => {
@@ -520,6 +537,24 @@ export function ProductForm({
       const cost = parseDecimal(formData.cost);
       const stock = parsedStock;
       const flashOfferPrice = parseDecimal(formData.flash_offer_price);
+      const pendingBarcode = barcodeInput.trim();
+      const finalBarcodes = pendingBarcode && !barcodes.includes(pendingBarcode)
+        ? [...barcodes, pendingBarcode]
+        : barcodes;
+
+      if (pendingBarcode) {
+        if (barcodeAutoAddTimeoutRef.current) {
+          clearTimeout(barcodeAutoAddTimeoutRef.current);
+          barcodeAutoAddTimeoutRef.current = null;
+        }
+        setBarcodes(finalBarcodes);
+        setBarcodeInput('');
+        setBarcodeMessage(
+          barcodes.includes(pendingBarcode)
+            ? 'Este codigo de barras ya esta cargado.'
+            : `Codigo ${pendingBarcode} agregado.`
+        );
+      }
 
       if (!formData.name.trim()) {
         throw new Error('Nombre requerido');
@@ -546,9 +581,6 @@ export function ProductForm({
         throw new Error('Agrega al menos un producto al combo');
       }
       const imeis = parseImeiValues(formData.imeis);
-      if (barcodeInput.trim()) {
-        throw new Error('Tenes un codigo de barras pendiente. Presiona Agregar codigo antes de guardar.');
-      }
       if (isCellphonesCategory && imeiScan.trim()) {
         throw new Error('Tenés un IMEI pendiente. Presioná Agregar IMEI antes de guardar el producto.');
       }
@@ -581,8 +613,8 @@ export function ProductForm({
       await onSubmit({
         name: formData.name.trim(),
         sku: formData.sku.trim(),
-        barcode: barcodes[0] || null,
-        barcodes,
+        barcode: finalBarcodes[0] || null,
+        barcodes: finalBarcodes,
         imeis,
         price,
         price_list_1: formData.price_list_1.trim() ? priceList1 : 0,
@@ -658,8 +690,19 @@ export function ProductForm({
             type="text"
             value={barcodeInput}
             onChange={(event) => {
-              setBarcodeInput(event.target.value);
+              const value = event.target.value;
+              setBarcodeInput(value);
               setBarcodeMessage('');
+              if (barcodeAutoAddTimeoutRef.current) {
+                clearTimeout(barcodeAutoAddTimeoutRef.current);
+                barcodeAutoAddTimeoutRef.current = null;
+              }
+              if (/^\d{6,17}$/.test(value.trim())) {
+                barcodeAutoAddTimeoutRef.current = setTimeout(() => {
+                  barcodeAutoAddTimeoutRef.current = null;
+                  appendBarcode(value);
+                }, 300);
+              }
             }}
             onKeyDown={handleBarcodeKeyDown}
             placeholder="Ej: 7791234567890"
@@ -669,7 +712,7 @@ export function ProductForm({
           <button type="button" className={styles.btnBarcode} onClick={addBarcode} disabled={loading || !barcodeInput.trim()}>
             Agregar codigo
           </button>
-          <p role="status" className={styles.help}>{barcodeMessage || 'Podes cargar mas de un codigo; presiona Enter o Agregar codigo en cada uno.'}</p>
+          <p role="status" className={styles.help}>{barcodeMessage || 'Escaneá el código para agregarlo automáticamente, o presioná Enter o Agregar codigo.'}</p>
           {barcodes.length > 0 ? (
             <ul className={styles.imeiList} aria-label="Codigos de barras cargados">
               {barcodes.map((barcode, index) => (
