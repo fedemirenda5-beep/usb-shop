@@ -49,6 +49,12 @@ class OrderSummaryTests(unittest.TestCase):
         ))
         self.assertEqual(self.load(include_summary=True)['summary']['total'], 151)
         main.admin_update_order_status(order['id'], None, None,
+                                       main.OrderStatusPayload(status='PREPARING'))
+        self.assertEqual(self.load(include_summary=True)['summary'], {
+            'total': 151, 'pending': 126, 'processed': 25,
+            'confirmed': 15, 'cancelled': 5,
+        })
+        main.admin_update_order_status(order['id'], None, None,
                                        main.OrderStatusPayload(status='CONFIRMED'))
         self.assertEqual(self.load(include_summary=True)['summary'], {
             'total': 151, 'pending': 125, 'processed': 26,

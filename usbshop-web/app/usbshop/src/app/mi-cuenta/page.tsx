@@ -15,23 +15,28 @@ type BuyerOrder = {
   items: Array<{ name: string; quantity: number; unit_price: number }>;
 };
 
-const formatOrderDate = (value: string) => {
+const getOrderTimestamp = (value: string) => {
   const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
     ? value
     : `${value.replace(' ', 'T')}Z`;
-  return new Date(timestamp).toLocaleString('es-AR', {
+  const parsed = Date.parse(timestamp);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+const formatOrderDate = (value: string) =>
+  new Date(getOrderTimestamp(value)).toLocaleString('es-AR', {
     timeZone: 'America/Argentina/Buenos_Aires',
     dateStyle: 'medium',
     timeStyle: 'short',
   });
-};
 
 const formatPrice = (value: number) =>
   value.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 });
 
 const orderStatusLabel = (status: string) => ({
-  PENDING: 'Pendiente',
-  CONFIRMED: 'Confirmado',
+  PENDING: 'Recibido',
+  PREPARING: 'En preparación',
+  CONFIRMED: 'Facturado',
   CANCELLED: 'Cancelado',
   BUDGETED: 'Presupuestado',
 }[status.toUpperCase()] || status);
@@ -51,6 +56,7 @@ export default function BuyerAccountPage() {
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orders, setOrders] = useState<BuyerOrder[]>([]);
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const [ordersError, setOrdersError] = useState('');
 
   const loadOrders = async () => {
@@ -62,7 +68,10 @@ export default function BuyerAccountPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'No se pudieron cargar tus pedidos.');
       if (!Array.isArray(result)) throw new Error('La respuesta del historial no es válida.');
-      setOrders(result as BuyerOrder[]);
+      const sortedOrders = (result as BuyerOrder[]).slice().sort(
+        (left, right) => getOrderTimestamp(right.created_at) - getOrderTimestamp(left.created_at) || right.id - left.id
+      );
+      setOrders(sortedOrders);
       setOrdersLoaded(true);
     } catch (err) {
       setOrdersError(err instanceof Error ? err.message : 'No pudimos conectar. Intentá nuevamente.');
@@ -74,8 +83,21 @@ export default function BuyerAccountPage() {
   const toggleOrders = () => {
     const show = !ordersVisible;
     setOrdersVisible(show);
-    if (show && !ordersLoaded) void loadOrders();
+    if (show) void loadOrders();
   };
+
+  useEffect(() => {
+    if (window.location.hash === '#pedidos' && buyer?.status === 'approved') {
+      setOrdersVisible(true);
+      void loadOrders();
+    }
+  }, [buyer?.status]);
+
+  useEffect(() => {
+    if (ordersVisible && buyer?.status === 'approved' && window.location.hash === '#pedidos') {
+      document.getElementById('pedidos')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [ordersVisible, buyer?.status]);
 
   useEffect(() => {
     const value = new URLSearchParams(window.location.hash.slice(1)).get('token');
@@ -89,7 +111,7 @@ export default function BuyerAccountPage() {
       <p>Hola, {buyer.name}.</p>
       {buyer.status === 'approved' ? <>
         <a className="button button--lime" href="/">Ver precios y comprar</a>
-        <section className="buyer-orders">
+        <section className="buyer-orders" id="pedidos">
           <button className="button button--ghost" type="button" aria-expanded={ordersVisible} aria-controls="buyer-order-history" onClick={toggleOrders}>
             {ordersVisible ? 'Ocultar pedidos realizados' : 'Ver pedidos realizados'}
           </button>
@@ -99,21 +121,41 @@ export default function BuyerAccountPage() {
             {ordersLoading && <p role="status">Cargando tus pedidos…</p>}
             {ordersError && <p role="alert" className="buyer-error">{ordersError} <button className="buyer-password-toggle" type="button" onClick={() => void loadOrders()}>Reintentar</button></p>}
             {ordersLoaded && orders.length === 0 && <p>Todavía no tenés pedidos realizados.</p>}
-            {orders.map(order => <article className="buyer-order" key={order.id}>
-              <div className="buyer-order-heading">
-                <strong>Pedido #{order.id}</strong>
-                <time dateTime={order.created_at}>{formatOrderDate(order.created_at)}</time>
-              </div>
-              <p className="buyer-order-status">{orderStatusLabel(order.status)}</p>
-              <ul>
-                {order.items.map((item, index) => <li key={`${order.id}-${index}`}>
-                  <span>{item.quantity} × {item.name}</span>
-                  <span>{formatPrice(item.quantity * item.unit_price)}</span>
-                </li>)}
-              </ul>
-              {order.notes && <p><strong>Nota:</strong> {order.notes}</p>}
-              <p className="buyer-order-total"><strong>Total</strong><strong>{formatPrice(order.total)}</strong></p>
-            </article>)}
+            {orders.map(order => {
+              const isSelected = selectedOrderId === order.id;
+              const detailId = `buyer-order-detail-${order.id}`;
+              return <article className="buyer-order" key={order.id}>
+                <div className="buyer-order-heading">
+                  <div>
+                    <strong>Pedido #{order.id}</strong>
+                    <time dateTime={order.created_at}>{formatOrderDate(order.created_at)}</time>
+                  </div>
+                  <button
+                    className="button button--ghost buyer-order-view"
+                    type="button"
+                    aria-expanded={isSelected}
+                    aria-controls={detailId}
+                    onClick={() => setSelectedOrderId(isSelected ? null : order.id)}
+                  >
+                    {isSelected ? 'Ocultar pedido' : 'Ver pedido'}
+                  </button>
+                </div>
+                <div className="buyer-order-summary">
+                  <p className="buyer-order-status">{orderStatusLabel(order.status)}</p>
+                  <strong>{formatPrice(order.total)}</strong>
+                </div>
+                <div id={detailId} className="buyer-order-detail" hidden={!isSelected}>
+                  <ul>
+                    {order.items.map((item, index) => <li key={`${order.id}-${index}`}>
+                      <span>{item.quantity} × {item.name}</span>
+                      <span>{formatPrice(item.quantity * item.unit_price)}</span>
+                    </li>)}
+                  </ul>
+                  {order.notes && <p><strong>Nota:</strong> {order.notes}</p>}
+                  <p className="buyer-order-total"><strong>Total del pedido</strong><strong>{formatPrice(order.total)}</strong></p>
+                </div>
+              </article>;
+            })}
             {orders.length === 50 && <p>Se muestran tus 50 pedidos más recientes.</p>}
           </div>}
         </section>

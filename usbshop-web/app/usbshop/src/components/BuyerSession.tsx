@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { fetchApiResponse } from '@/lib/api';
 import { usePathname } from 'next/navigation';
+import Link from 'next/link';
 
 export type Buyer = { id: number; name: string; email: string; phone: string; status: string; customer_id: number | null };
 const Context = createContext<{ buyer: Buyer | null; loading: boolean; approved: boolean }>({ buyer: null, loading: true, approved: false });
@@ -70,6 +71,7 @@ export function BuyerNav() {
   const [busy, setBusy] = useState(false);
   return <div className="buyer-nav">
     <a className={`button ${buyer ? 'button--ghost' : 'buyer-entry'}`} href="/mi-cuenta/" title={buyer?.name}>{buyer ? (buyer.status === 'approved' ? buyer.name : buyer.status === 'pending' ? 'Solicitud pendiente' : 'Mi cuenta') : 'Ingreso clientes'}</a>
+    {buyer?.status === 'approved' && buyer.customer_id ? <Link className="button button--ghost" href="/mi-cuenta/#pedidos">Mis pedidos</Link> : null}
     {buyer && <button className="button button--ghost" disabled={busy} onClick={async () => {
       setBusy(true);
       try {

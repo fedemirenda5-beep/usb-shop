@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { fetchApiResponse, getFriendlyApiError } from '@/lib/api';
 import { ARGENTINA_TZ } from '@/lib/datetime';
 import { useAdminSession } from '@/hooks/useAdminSession';
@@ -26,7 +26,7 @@ interface Order {
   customer_email: string;
   notes: string;
   total: number;
-  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'BUDGETED';
+  status: 'PENDING' | 'PREPARING' | 'CONFIRMED' | 'CANCELLED' | 'BUDGETED';
   created_at: string;
   confirmed_at: string | null;
   confirmed_invoice_id: string | null;
@@ -43,6 +43,7 @@ interface OrderSummary {
 
 const statusColors: Record<string, { bg: string; text: string; label: string }> = {
   PENDING: { bg: 'rgba(249, 115, 22, 0.12)', text: '#c2410c', label: 'Pendiente' },
+  PREPARING: { bg: 'rgba(59, 130, 246, 0.12)', text: '#1d4ed8', label: 'En preparación' },
   CONFIRMED: { bg: 'rgba(34, 197, 94, 0.12)', text: '#15803d', label: 'Procesada' },
   BUDGETED: { bg: 'rgba(59, 130, 246, 0.12)', text: '#1d4ed8', label: 'Presupuestada' },
   CANCELLED: { bg: 'rgba(220, 38, 38, 0.12)', text: '#b91c1c', label: 'Cancelada' },
@@ -53,6 +54,7 @@ const money = (value: number) =>
 
 export default function PedidosPage() {
   useAdminSession();
+  const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [summary, setSummary] = useState<OrderSummary | null>(null);
   const [orderDetails, setOrderDetails] = useState<Record<number, Order>>({});
@@ -61,6 +63,7 @@ export default function PedidosPage() {
   const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [loadingDetailOrderId, setLoadingDetailOrderId] = useState<number | null>(null);
   const [deletingOrderId, setDeletingOrderId] = useState<number | null>(null);
+  const [processingOrderId, setProcessingOrderId] = useState<number | null>(null);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<Order | null>(null);
   const detailAbortControllerRef = useRef<AbortController | null>(null);
 
@@ -99,8 +102,14 @@ export default function PedidosPage() {
     };
   }, []);
 
-  const pendingOrders = useMemo(() => orders.filter((order) => order.status === 'PENDING'), [orders]);
-  const historicalOrders = useMemo(() => orders.filter((order) => order.status !== 'PENDING'), [orders]);
+  const pendingOrders = useMemo(
+    () => orders.filter((order) => order.status === 'PENDING' || order.status === 'PREPARING'),
+    [orders]
+  );
+  const historicalOrders = useMemo(
+    () => orders.filter((order) => order.status !== 'PENDING' && order.status !== 'PREPARING'),
+    [orders]
+  );
 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-';
@@ -137,6 +146,28 @@ export default function PedidosPage() {
       setError(getFriendlyApiError(err, 'Error eliminando orden de compra'));
     } finally {
       setDeletingOrderId(null);
+    }
+  };
+
+  const processOrder = async (order: Order) => {
+    if (order.status === 'PREPARING') {
+      router.push(`/admin/generar-comprobante?order_id=${order.id}`);
+      return;
+    }
+    try {
+      setProcessingOrderId(order.id);
+      setError('');
+      const res = await fetchApiResponse(`/admin/orders/${order.id}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'PREPARING' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'No se pudo iniciar la preparación del pedido');
+      router.push(`/admin/generar-comprobante?order_id=${order.id}`);
+    } catch (err) {
+      setError(getFriendlyApiError(err, 'Error iniciando la preparación del pedido'));
+      setProcessingOrderId(null);
     }
   };
 
@@ -211,10 +242,15 @@ export default function PedidosPage() {
             >
               {detailOrderId === order.id ? 'Ocultar detalle' : isLoadingDetail ? 'Cargando...' : 'Ver detalle'}
             </button>
-            {order.status === 'PENDING' ? (
-              <Link href={`/admin/generar-comprobante?order_id=${order.id}`} className={styles.btnInvoice}>
-                Procesar orden
-              </Link>
+            {order.status === 'PENDING' || order.status === 'PREPARING' ? (
+              <button
+                type="button"
+                className={styles.btnInvoice}
+                onClick={() => void processOrder(order)}
+                disabled={processingOrderId === order.id}
+              >
+                {processingOrderId === order.id ? 'Abriendo...' : order.status === 'PREPARING' ? 'Continuar preparación' : 'Procesar orden'}
+              </button>
             ) : null}
             <button
               className={styles.btnDelete}
@@ -323,7 +359,7 @@ export default function PedidosPage() {
           <strong>{summary?.total ?? '...'}</strong>
         </article>
         <article className={styles.summaryCard}>
-          <span>Pendientes</span>
+          <span>Pendientes / en preparación</span>
           <strong>{summary?.pending ?? '...'}</strong>
         </article>
         <article className={styles.summaryCard}>
@@ -344,9 +380,9 @@ export default function PedidosPage() {
         <div className={styles.sectionHeader}>
           <div>
             <h2>Pendientes</h2>
-            <p>Solo aparecen las ordenes de compra que todavia necesitan atencion.</p>
+            <p>Pedidos recibidos o en preparación que todavía necesitan atención.</p>
           </div>
-          <span className={styles.sectionCount}>{summary?.pending ?? '...'} pendientes</span>
+          <span className={styles.sectionCount}>{summary?.pending ?? '...'} pendientes / en preparación</span>
         </div>
 
         <div className={styles.tableWrapper}>
@@ -354,7 +390,7 @@ export default function PedidosPage() {
             <div className={styles.loading}>Cargando ordenes pendientes...</div>
           ) : pendingOrders.length === 0 ? (
             <div className={styles.empty}>
-              <p>No hay ordenes de compra pendientes entre los pedidos mostrados.</p>
+              <p>No hay pedidos recibidos o en preparación entre los mostrados.</p>
             </div>
           ) : (
             <table className={styles.table}>

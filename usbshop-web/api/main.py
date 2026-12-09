@@ -5622,7 +5622,7 @@ def admin_list_orders(
                 for row in counts
             }
             total = sum(by_status.values())
-            pending = by_status.get("PENDING", 0)
+            pending = by_status.get("PENDING", 0) + by_status.get("PREPARING", 0)
             return {"orders": orders, "summary": {
                 "total": total,
                 "pending": pending,
@@ -5718,7 +5718,7 @@ def admin_update_order_status(
 ) -> dict:
     _require_admin(session_token)
     status_value = (payload.status or "").strip().upper()
-    if status_value not in {"PENDING", "CONFIRMED", "CANCELLED", "DELETED"}:
+    if status_value not in {"PENDING", "PREPARING", "CONFIRMED", "CANCELLED", "DELETED"}:
         raise HTTPException(status_code=400, detail="Estado invalido")
 
     conn = _connect()

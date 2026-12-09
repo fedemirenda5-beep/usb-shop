@@ -15,10 +15,15 @@
 .buyer-order-history { margin-top: 18px; }
 .buyer-order-history h2 { font-size: 21px; margin: 0 0 8px; }
 .buyer-order { margin-top: 14px; padding: 16px; border: 1px solid #dce3e9; border-radius: 12px; }
-.buyer-order-heading, .buyer-order li, .buyer-order-total { display: flex; justify-content: space-between; gap: 12px; }
-.buyer-order-heading { align-items: flex-start; flex-wrap: wrap; }
+.buyer-order-heading, .buyer-order li, .buyer-order-total, .buyer-order-summary { display: flex; justify-content: space-between; gap: 12px; }
+.buyer-order-heading { align-items: center; flex-wrap: wrap; }
+.buyer-order-heading > div { display: grid; gap: 4px; }
 .buyer-order-heading time, .buyer-order-status { color: #475569; font-size: 14px; }
-.buyer-order-status { margin: 6px 0 12px !important; }
+.buyer-order-view { flex-shrink: 0; white-space: nowrap; }
+.buyer-order-summary { align-items: center; margin-top: 10px; }
+.buyer-order-summary p { margin: 0; }
+.buyer-order-detail { display: grid; gap: 12px; margin-top: 14px; }
+.buyer-order-detail[hidden] { display: none; }
 .buyer-order ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .buyer-order li { line-height: 1.4; }
 .buyer-order-total { border-top: 1px solid #dce3e9; padding-top: 10px; }
