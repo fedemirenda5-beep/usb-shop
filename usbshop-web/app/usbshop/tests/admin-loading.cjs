@@ -10,6 +10,7 @@ const base = process.env.TEST_WEB_URL || 'http://127.0.0.1:3012';
       const context = await browser.newContext({
         viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 900 },
         isMobile: mobile,
+        hasTouch: mobile,
       });
       try {
         await context.route('**/*', route => {
@@ -40,7 +41,21 @@ const base = process.env.TEST_WEB_URL || 'http://127.0.0.1:3012';
         await page.keyboard.type('TGSA58268000');
         await page.keyboard.press('Enter');
         await page.getByText('No existe un producto con el codigo "TGSA58268000"').waitFor();
-        if (mobile) await page.getByRole('button', { name: 'Ver menu', exact: true }).click();
+        if (mobile) {
+          await page.getByRole('button', { name: 'Ver menu', exact: true }).click();
+          const sidebar = page.locator('#admin-sidebar');
+          await page.waitForFunction(() => getComputedStyle(document.querySelector('#admin-sidebar')).left === '0px');
+          const closeButton = page.getByRole('button', { name: 'Cerrar sidebar', exact: true });
+          const closeBox = await closeButton.boundingBox();
+          assert(closeBox && closeBox.width >= 44 && closeBox.height >= 44, 'sidebar close control has a touch-sized target');
+          await closeButton.tap();
+          await page.waitForFunction(() => getComputedStyle(document.querySelector('#admin-sidebar')).left !== '0px');
+          await page.getByRole('button', { name: 'Ver menu', exact: true }).click();
+          await page.waitForFunction(() => getComputedStyle(document.querySelector('#admin-sidebar')).left === '0px');
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(() => getComputedStyle(document.querySelector('#admin-sidebar')).left !== '0px');
+          await page.getByRole('button', { name: 'Ver menu', exact: true }).click();
+        }
         await page.locator('nav a[href="/admin/imeis/"]').or(page.locator('nav a[href="/admin/imeis"]')).click();
         await page.getByLabel('IMEI del equipo').waitFor();
         assert.equal(await page.getByText('No existe un producto con el codigo "TGSA58268000"').count(), 0);

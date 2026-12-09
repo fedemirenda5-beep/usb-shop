@@ -139,6 +139,15 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   }, [pathname]);
 
   useEffect(() => {
+    if (!sidebarOpen || window.innerWidth > 768) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     if (!isDashboardPage) {
       setScannerPreviewProduct(null);
     }
@@ -267,8 +276,10 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         className={`${styles.sidebarBackdrop} ${sidebarOpen ? styles.sidebarBackdropVisible : ''}`}
         onClick={() => setSidebarOpen(false)}
         aria-label="Cerrar menu"
+        tabIndex={sidebarOpen ? 0 : -1}
+        disabled={!sidebarOpen}
       />
-      <aside className={`${styles.sidebar} ${sidebarOpen ? styles.open : ''}`}>
+      <aside id="admin-sidebar" className={`${styles.sidebar} ${sidebarOpen ? styles.open : ''}`}>
         <div className={styles.sidebarHeader}>
           <Link href="/admin" prefetch={false} className={styles.brandBlock}>
             <div className={styles.brandLogoFrame}>
@@ -280,11 +291,14 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </div>
           </Link>
           <button
+            type="button"
             className={styles.closeBtn}
             onClick={() => setSidebarOpen(false)}
             aria-label="Cerrar sidebar"
+            aria-controls="admin-sidebar"
+            aria-expanded={sidebarOpen}
           >
-            x
+            ×
           </button>
         </div>
 
@@ -334,9 +348,12 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       <div className={styles.main}>
         <header className={styles.navbar}>
           <button
+            type="button"
             className={styles.hamburger}
             onClick={() => setSidebarOpen(!sidebarOpen)}
             aria-label="Abrir menu"
+            aria-controls="admin-sidebar"
+            aria-expanded={sidebarOpen}
           >
             <span className={styles.hamburgerIcon} aria-hidden="true">|||</span>
             <span className={styles.hamburgerLabel}>Menu</span>
@@ -368,6 +385,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
               type="button"
               className={styles.mobileMenuButton}
               onClick={() => setSidebarOpen(true)}
+              aria-controls="admin-sidebar"
+              aria-expanded={sidebarOpen}
             >
               Ver menu
             </button>

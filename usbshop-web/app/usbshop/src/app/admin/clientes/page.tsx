@@ -854,6 +854,70 @@ export default function ClientesPage() {
         <div className={styles.tableMeta}>
           <span>{filteredCustomers.length} clientes visibles{search ? ` para "${search}"` : ''}</span>
         </div>
+        <div className={styles.mobileCustomers}>
+          {loading ? (
+            <div className={styles.empty}>Cargando clientes...</div>
+          ) : filteredCustomers.length === 0 ? (
+            <div className={styles.empty}>No hay clientes cargados.</div>
+          ) : (
+            filteredCustomers.map((customer) => (
+              <article className={styles.mobileCustomerCard} key={customer.id}>
+                <div className={styles.mobileCustomerHeading}>
+                  <button
+                    type="button"
+                    className={styles.mobileCustomerName}
+                    onClick={() => openCustomerWorkspace(customer.id)}
+                  >
+                    {customer.name}
+                  </button>
+                  <span className={customer.is_active === false ? styles.inactiveBadge : styles.activeBadge}>
+                    {customer.is_active === false ? 'Inactivo' : 'Activo'}
+                  </span>
+                </div>
+                <div className={styles.mobileCustomerFacts}>
+                  <div>
+                    <span>Compras del mes</span>
+                    <strong>
+                      {formatCustomerMonthlyPurchases({
+                        monthlySalesTotal: customer.monthly_sales_total,
+                        monthlyPurchaseCount: customer.monthly_purchase_count,
+                        daysWithoutPurchase: customer.days_without_purchase,
+                      })}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Contacto</span>
+                    <strong>{[customer.phone, customer.email].filter(Boolean).join(' · ') || 'Sin dato'}</strong>
+                  </div>
+                  {customer.seller_id ? (
+                    <div>
+                      <span>Vendedor</span>
+                      <strong>{sellerMap.get(customer.seller_id) || `Vendedor ${customer.seller_id}`}</strong>
+                    </div>
+                  ) : null}
+                  {customer.zone ? (
+                    <div>
+                      <span>Zona</span>
+                      <strong>{customer.zone}</strong>
+                    </div>
+                  ) : null}
+                </div>
+                <div className={styles.mobileCustomerActions}>
+                  <button type="button" onClick={() => openCustomerWorkspace(customer.id)}>Ver ficha</button>
+                  <button type="button" onClick={() => void openCustomerForEdit(customer.id)}>Editar</button>
+                  <button
+                    type="button"
+                    className={styles.mobileCustomerDelete}
+                    onClick={() => void deleteCustomer(customer.id, customer.name)}
+                    disabled={deletingCustomer}
+                  >
+                    Eliminar
+                  </button>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
         <div className={styles.tableWrap}>
           {loading ? (
             <div className={styles.empty}>Cargando clientes...</div>

@@ -203,6 +203,93 @@
   overflow-x: auto;
 }
 
+.mobileCustomers {
+  display: none;
+}
+
+.mobileCustomerCard {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dbe4ee;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+}
+
+.mobileCustomerHeading,
+.mobileCustomerActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mobileCustomerName {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #132238;
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mobileCustomerFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.mobileCustomerFacts div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mobileCustomerFacts span {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.mobileCustomerFacts strong {
+  color: #1e293b;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mobileCustomerActions button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #132238;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mobileCustomerActions .mobileCustomerDelete {
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #991b1b;
+}
+
+.mobileCustomerActions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -803,6 +890,15 @@
     display: none;
   }
 
+  .tableWrap {
+    display: none;
+  }
+
+  .mobileCustomers {
+    display: grid;
+    gap: 12px;
+  }
+
   .header,
   .headerContent,
   .panelHeader,
@@ -838,5 +934,9 @@
 
   .customerFormModal {
     max-height: calc(100vh - 24px);
+  }
+
+  .mobileCustomerFacts {
+    grid-template-columns: 1fr;
   }
 }

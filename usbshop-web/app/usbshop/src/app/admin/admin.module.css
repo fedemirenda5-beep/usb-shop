@@ -19,6 +19,7 @@
   left: -260px;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   z-index: 100;
   transition: left 0.3s ease;
 }
@@ -38,6 +39,10 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(11, 18, 32, 0.98), rgba(15, 23, 42, 0.97));
 }
 
 .brandBlock {
@@ -94,9 +99,12 @@
   background: rgba(148, 163, 184, 0.12);
   border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 10px;
-  width: 34px;
-  height: 34px;
-  font-size: 20px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
   cursor: pointer;
   color: #e2e8f0;
 }
@@ -456,6 +464,7 @@
 
   .hamburger {
     display: inline-flex;
+    min-height: 44px;
   }
 
   .closeBtn {
@@ -519,6 +528,7 @@
     color: var(--ink);
     border-radius: 999px;
     padding: 10px 14px;
+    min-height: 44px;
     font-size: 13px;
     font-weight: 700;
     white-space: nowrap;
@@ -538,8 +548,11 @@
 
   .mobileQuickLink {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
     text-decoration: none;
     padding: 11px 14px;
+    min-height: 44px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.74);
     border: 1px solid rgba(148, 163, 184, 0.16);
@@ -589,7 +602,7 @@
 
   .hamburger {
     padding: 0 10px;
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .hamburgerLabel {
