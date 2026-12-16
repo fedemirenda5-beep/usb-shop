@@ -127,7 +127,7 @@ const getAnnualCampaignBanner = (now: Date): CampaignBanner | null => {
       theme: "christmas",
       eyebrow: "DE PARTE DE USB SHOP",
       title: "¡Felicidades!",
-      message: "Que estas fiestas lleguen cargadas de alegría y buenos momentos.",
+      message: "Que tengas unas fiestas llenas de alegría.",
       meta: "",
       ctaLabel: "Ver catálogo",
       href: "#catalogo",
