@@ -125,12 +125,11 @@ const getAnnualCampaignBanner = (now: Date): CampaignBanner | null => {
     return {
       variant: "standard",
       theme: "christmas",
-      eyebrow: "¡Felices Fiestas!",
-      title: "Un saludo especial de USB Shop",
-      message:
-        "Gracias por acompañarnos. Que tengas un gran cierre de año y unas lindas celebraciones.",
-      meta: "Con cariño, todo el equipo de USB Shop",
-      ctaLabel: "Ver catalogo",
+      eyebrow: "DE PARTE DE USB SHOP",
+      title: "¡Felicidades!",
+      message: "Que estas fiestas lleguen cargadas de alegría y buenos momentos.",
+      meta: "",
+      ctaLabel: "Ver catálogo",
       href: "#catalogo",
     };
   }
@@ -183,8 +182,37 @@ const CampaignVisual = ({ theme }: { theme: CampaignTheme }) => {
       <div className="navbar-note-visual navbar-note-visual--christmas" aria-hidden="true">
         <span className="navbar-note-snow navbar-note-snow--1" />
         <span className="navbar-note-snow navbar-note-snow--2" />
-        <span className="navbar-note-tree" />
-        <span className="navbar-note-giftbox" />
+        <span className="navbar-note-snow navbar-note-snow--3" />
+        <span className="navbar-note-snow navbar-note-snow--4" />
+        <span className="navbar-note-snow navbar-note-snow--5" />
+        <span className="navbar-note-snow navbar-note-snow--6" />
+        <svg className="navbar-note-christmas-scene" viewBox="0 0 180 100" focusable="false">
+          <path className="navbar-note-snow-ground" d="M7 87c32-6 55 5 88 0s53-5 78 0" />
+          <g className="navbar-note-pine">
+            <path d="M34 10 20 31h9L14 49h11L8 69h52L46 49h11L42 31h9L34 10Z" />
+            <path className="navbar-note-pine-trunk" d="M30 66h9v16h-9z" />
+            <path className="navbar-note-pine-star" d="m34 5 2.4 4.8 5.3.8-3.8 3.7.9 5.3-4.8-2.5-4.8 2.5.9-5.3-3.8-3.7 5.3-.8L34 5Z" />
+            <circle className="navbar-note-pine-ornament navbar-note-pine-ornament--red" cx="26" cy="43" r="2.4" />
+            <circle className="navbar-note-pine-ornament navbar-note-pine-ornament--gold" cx="43" cy="55" r="2.4" />
+            <circle className="navbar-note-pine-ornament navbar-note-pine-ornament--red" cx="31" cy="62" r="2.2" />
+          </g>
+          <g className="navbar-note-sleigh">
+            <path className="navbar-note-sleigh-runner" d="M73 77c16 12 60 11 80-4l8-7" />
+            <path className="navbar-note-sleigh-body" d="M81 57h68l-5 15c-20 8-44 8-58 1l-5-7Z" />
+            <path className="navbar-note-sleigh-trim" d="M87 64h57" />
+            <path className="navbar-note-santa-coat" d="M104 57c0-9 5-14 15-14s15 5 15 14v8h-30z" />
+            <path className="navbar-note-santa-belt" d="M105 56h28" />
+            <circle className="navbar-note-santa-face" cx="119" cy="38" r="9" />
+            <path className="navbar-note-santa-beard" d="M111 41c4 2 12 2 16 0l-2 8-6 5-6-5Z" />
+            <path className="navbar-note-santa-hat" d="m109 34 3-10c6-5 13-2 16 4l4 7Z" />
+            <path className="navbar-note-santa-hat-trim" d="M108 34h25" />
+            <circle className="navbar-note-santa-hat-pom" cx="129" cy="27" r="3" />
+            <rect className="navbar-note-present navbar-note-present--one" x="137" y="43" width="14" height="13" rx="2" />
+            <path className="navbar-note-present-ribbon" d="M144 43v13m-7-8h14" />
+            <rect className="navbar-note-present navbar-note-present--two" x="151" y="48" width="12" height="11" rx="2" />
+            <path className="navbar-note-present-ribbon" d="M157 48v11m-6-7h12" />
+          </g>
+        </svg>
       </div>
     );
   }
@@ -283,7 +311,7 @@ export default function Navbar({
             <div className="navbar-note-copy">
               <div className="navbar-note-topline">
                 <span className="navbar-note-kicker">{campaignBanner.eyebrow}</span>
-                {campaignBanner.theme !== "childrensday" ? (
+                {campaignBanner.theme !== "childrensday" && campaignBanner.theme !== "christmas" ? (
                   <span className="navbar-note-chip">Curaduria USB Shop</span>
                 ) : null}
               </div>

@@ -1085,6 +1085,8 @@ a:focus-visible {
 }
 
 .navbar-note--christmas {
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 14px;
   border-color: rgba(34, 197, 94, 0.32);
   background:
     linear-gradient(135deg, rgba(240, 253, 244, 0.99), rgba(254, 242, 242, 0.96)),
@@ -1269,82 +1271,124 @@ a:focus-visible {
 }
 
 .navbar-note-visual--christmas {
+  width: 144px;
+  height: 90px;
+  border-radius: 20px;
+  position: relative;
+  overflow: hidden;
   background:
     radial-gradient(circle at top left, rgba(255, 255, 255, 0.9), transparent 40%),
     linear-gradient(145deg, rgba(240, 253, 244, 0.98), rgba(220, 252, 231, 0.92));
   border: 1px solid rgba(34, 197, 94, 0.24);
 }
 
-.navbar-note-tree {
+.navbar-note-christmas-scene {
   position: absolute;
-  left: 25px;
-  top: 14px;
-  width: 28px;
-  height: 42px;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
 }
 
-.navbar-note-tree::before,
-.navbar-note-tree::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+.navbar-note-snow-ground {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 4;
+  stroke-linecap: round;
 }
 
-.navbar-note-tree::before {
-  top: 0;
-  width: 0;
-  height: 0;
-  border-left: 14px solid transparent;
-  border-right: 14px solid transparent;
-  border-bottom: 32px solid #16a34a;
-  filter: drop-shadow(0 4px 8px rgba(22, 163, 74, 0.18));
+.navbar-note-pine > path:first-child {
+  fill: #15803d;
+  stroke: #166534;
+  stroke-width: 1.5;
 }
 
-.navbar-note-tree::after {
-  bottom: 0;
-  width: 8px;
-  height: 10px;
-  background: #92400e;
-  border-radius: 2px;
+.navbar-note-pine-trunk {
+  fill: #92400e;
 }
 
-.navbar-note-giftbox {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  width: 18px;
-  height: 16px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #ef4444, #dc2626);
-  box-shadow: 0 8px 12px rgba(220, 38, 38, 0.16);
+.navbar-note-pine-star {
+  fill: #facc15;
 }
 
-.navbar-note-giftbox::before,
-.navbar-note-giftbox::after {
-  content: "";
-  position: absolute;
-  background: #fef3c7;
+.navbar-note-pine-ornament--red {
+  fill: #ef4444;
 }
 
-.navbar-note-giftbox::before {
-  left: 7px;
-  top: 0;
-  width: 4px;
-  height: 16px;
+.navbar-note-pine-ornament--gold {
+  fill: #facc15;
 }
 
-.navbar-note-giftbox::after {
-  left: 0;
-  right: 0;
-  top: 6px;
-  height: 4px;
+.navbar-note-sleigh {
+  animation: navbarSleighGlide 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.navbar-note-sleigh-runner {
+  fill: none;
+  stroke: #7f1d1d;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.navbar-note-sleigh-body {
+  fill: #dc2626;
+  stroke: #991b1b;
+  stroke-width: 1;
+}
+
+.navbar-note-sleigh-trim {
+  stroke: #facc15;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.navbar-note-santa-coat,
+.navbar-note-santa-hat {
+  fill: #dc2626;
+}
+
+.navbar-note-santa-belt {
+  stroke: #7f1d1d;
+  stroke-width: 2;
+}
+
+.navbar-note-santa-face {
+  fill: #f8c9a3;
+}
+
+.navbar-note-santa-beard,
+.navbar-note-santa-hat-trim,
+.navbar-note-santa-hat-pom {
+  fill: #fff;
+}
+
+.navbar-note-santa-hat-trim {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.navbar-note-present--one {
+  fill: #7c3aed;
+}
+
+.navbar-note-present--two {
+  fill: #16a34a;
+}
+
+.navbar-note-present-ribbon {
+  fill: none;
+  stroke: #fef3c7;
+  stroke-width: 2;
 }
 
 .navbar-note-snow {
   position: absolute;
-  width: 6px;
-  height: 6px;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.95);
   animation: navbarSnowFall 2.8s linear infinite;
@@ -1359,6 +1403,39 @@ a:focus-visible {
   right: 18px;
   top: 6px;
   animation-delay: -1.2s;
+}
+
+.navbar-note-snow--3 {
+  left: 39px;
+  top: 1px;
+  animation-delay: -2s;
+}
+
+.navbar-note-snow--4 {
+  left: 68px;
+  top: 8px;
+  animation-delay: -0.7s;
+}
+
+.navbar-note-snow--5 {
+  right: 42px;
+  top: -3px;
+  animation-delay: -1.7s;
+}
+
+.navbar-note-snow--6 {
+  right: 67px;
+  top: 3px;
+  animation-delay: -2.4s;
+}
+
+@keyframes navbarSleighGlide {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(3px, -2px);
+  }
 }
 
 .cart-pill {

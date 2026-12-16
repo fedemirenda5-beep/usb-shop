@@ -172,6 +172,8 @@
   .storefront .cart-pill { padding: 8px 10px; min-height: 40px; gap: 6px; font-size: 11px; }
   .storefront .cart-pill > span:last-child { display: none; }
   .storefront .navbar-note { order: 3; width: 100%; }
+  .storefront .navbar-note--christmas.navbar-note--standard { grid-template-columns: clamp(90px, 30vw, 132px) minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .storefront .navbar-note-visual--christmas { width: 100%; height: 86px; border-radius: 18px; }
   .storefront .shop-nav { gap: 23px; overflow-x: auto; padding: 12px 0; font-size: 11px; scrollbar-width: thin; }
   .storefront .shop-nav-contact { display: none; }
   .storefront .hero-search--standalone { margin: 15px 0; }
