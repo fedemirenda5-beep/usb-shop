@@ -307,6 +307,69 @@ class BuyerAccessTests(unittest.TestCase):
             conn.close()
         self.assertEqual(self.client.get('/buyer/me').json()['name'], 'Nombre actualizado en administración')
 
+    def test_abbreviated_name_suggests_and_links_existing_customer_without_duplicate(self):
+        conn = main._connect()
+        try:
+            conn.execute("UPDATE customers SET name = ?, email = ?, phone = ?, address = ? WHERE id = 1",
+                         ('Barrutia emi', 'comercial@example.com', '2364000000', 'Dirección original 123'))
+            conn.commit()
+            original = dict(conn.execute('SELECT * FROM customers WHERE id = 1').fetchone())
+        finally:
+            conn.close()
+
+        account = self.register(name='Barrutia Emiliano')
+        listed = self.client.get('/admin/buyer-accounts').json()[0]
+        self.assertEqual([(match['id'], match['match_reasons']) for match in listed['matches']], [(1, ['name'])])
+        self.assertEqual(self.client.post(f"/admin/buyer-accounts/{account['id']}",
+                                          json={'status': 'approved'}).status_code, 200)
+
+        conn = main._connect()
+        try:
+            self.assertEqual(dict(conn.execute('SELECT * FROM customers WHERE id = 1').fetchone()), original)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM customers').fetchone()[0], 2)
+            self.assertEqual(conn.execute('SELECT customer_id FROM buyer_accounts WHERE id = ?',
+                                          (account['id'],)).fetchone()['customer_id'], 1)
+        finally:
+            conn.close()
+
+    def test_conflicting_existing_web_account_can_be_relinked_to_abbreviated_customer(self):
+        conn = main._connect()
+        try:
+            conn.execute("UPDATE customers SET name = 'Barrutia emi' WHERE id = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        account = self.register(name='Barrutia Emiliano')
+        path = f"/admin/buyer-accounts/{account['id']}"
+        self.assertEqual(self.client.post(path, json={
+            'status': 'approved', 'customer_id': 2
+        }).status_code, 200)
+        self.assertEqual(self.client.post(path, json={'status': 'blocked'}).status_code, 200)
+        conn = main._connect()
+        try:
+            conn.execute("UPDATE buyer_accounts SET name = 'Barrutia Emiliano' WHERE id = ?", (account['id'],))
+            conn.commit()
+        finally:
+            conn.close()
+
+        blocked_invite = self.client.post('/admin/buyer-invitations/1', json={'email': account['email']})
+        self.assertEqual(blocked_invite.status_code, 409)
+        listed = next(item for item in self.client.get('/admin/buyer-accounts').json()
+                      if item['id'] == account['id'])
+        self.assertEqual([(match['id'], match['match_reasons']) for match in listed['matches']],
+                         [(1, ['name'])])
+
+        relinked = self.client.post(path, json={'status': 'blocked', 'customer_id': 1})
+        self.assertEqual(relinked.status_code, 200, relinked.text)
+        conn = main._connect()
+        try:
+            self.assertEqual(conn.execute('SELECT customer_id FROM buyer_accounts WHERE id = ?',
+                                          (account['id'],)).fetchone()['customer_id'], 1)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM customers').fetchone()[0], 2)
+        finally:
+            conn.close()
+        self.assertEqual(self.client.post(path, json={'status': 'approved', 'customer_id': 1}).status_code, 200)
+
     def test_email_and_argentina_phone_formats_match_without_approving_automatically(self):
         conn = main._connect()
         try:

@@ -40,7 +40,9 @@ export default function BuyerAccountsPanel({ customer }: { customer: Customer | 
     setBusy(true); setError(''); setNotice('');
     try {
       await api(`/admin/buyer-accounts/${account.id}`, { status, customer_id: customerId, create_customer: createCustomer, confirm_distinct_customer: confirmDistinct });
-      await load(); setNotice(status === 'approved' ? 'Acceso habilitado. El cliente recibirá un aviso por email.' : 'Acceso actualizado.');
+      await load(); setNotice(account.customer_id && customerId && account.customer_id !== customerId
+        ? 'Cuenta vinculada a la ficha seleccionada. No se creó otro cliente.'
+        : status === 'approved' ? 'Acceso habilitado. El cliente recibirá un aviso por email.' : 'Acceso actualizado.');
     } catch (err) { setError(err instanceof Error ? err.message : 'No se pudo guardar'); }
     finally { setBusy(false); }
   };
@@ -107,8 +109,13 @@ function AccountCard({ account, busy, update }: { account: Account; busy: boolea
   const suggested = matches.length === 1 && matches[0].is_active !== false && !matches[0].linked_account_id ? String(matches[0].id) : '';
   const [target, setTarget] = useState(account.customer_id ? String(account.customer_id) : suggested);
   const [confirmDistinct, setConfirmDistinct] = useState(false);
+  const [confirmRelink, setConfirmRelink] = useState(false);
   const needsReview = matches.length > 1 || matches.some(match => match.is_active === false || Boolean(match.linked_account_id));
-  const choices = [...new Map([...matches, ...customers].map(customer => [customer.id, customer])).values()];
+  const linkedCustomer: Customer[] = account.customer_id && account.customer_name
+    ? [{ id: account.customer_id, name: account.customer_name }]
+    : [];
+  const choices = [...new Map([...linkedCustomer, ...matches, ...customers].map(customer => [customer.id, customer])).values()];
+  const relinking = Boolean(account.customer_id && target && target !== String(account.customer_id));
   const [searchError, setSearchError] = useState('');
   useEffect(() => {
     if (!query.trim()) { setCustomers([]); return; }
@@ -119,16 +126,19 @@ function AccountCard({ account, busy, update }: { account: Account; busy: boolea
   return <article className={styles.card}><strong>{account.name} · {labels[account.status]}</strong><p>{account.email}<br />{account.phone}</p>
     <p>El cliente ya eligió su contraseña.</p>
     {account.customer_name && <p>Ficha: {account.customer_name}</p>}
-    {!account.customer_id && <>
-      {!needsReview && <p>{suggested && target === suggested ? `Al aceptar se conserva la ficha de ${matches[0].name}.` : 'Al aceptar queda habilitado para ver precios y comprar.'}</p>}
-      {needsReview && <p>Revisá las coincidencias y elegí la ficha correcta antes de aceptar.</p>}
-      <details open={needsReview || undefined}><summary>Revisar ficha del cliente</summary>
+    <>
+      {!account.customer_id && !needsReview && <p>{suggested && target === suggested ? `Al aceptar se conserva la ficha de ${matches[0].name}.` : 'Al aceptar queda habilitado para ver precios y comprar.'}</p>}
+      {(needsReview || account.customer_id) && <p>Revisá las coincidencias y elegí la ficha correcta antes de aceptar.</p>}
+      <details open={needsReview || undefined}><summary>{account.customer_id ? 'Revisar o cambiar ficha vinculada' : 'Revisar ficha del cliente'}</summary>
+      {account.customer_id && <p>La cuenta está asociada a {account.customer_name || `la ficha #${account.customer_id}`}. Si la cambiás, se conservará esa ficha comercial y el acceso web quedará asociado a la seleccionada.</p>}
       {matches.length > 0 && <div><strong>Posibles clientes existentes</strong><p>Al vincular una ficha se conservan sus datos, comprobantes y cuenta corriente. El email de ingreso se mantiene separado del email comercial.</p>{matches.map(match => <p key={match.id}>{match.name} · {match.email || match.phone || `#${match.id}`}<br /><small>Coincide por {match.match_reasons.map(reason => ({ name: 'nombre, aunque cambie el orden', email: 'email', phone: 'teléfono' }[reason] || reason)).join(', ')}{match.is_active === false ? ' · Cliente inactivo' : ''}{match.linked_account_id ? ' · Ya tiene cuenta vinculada' : ''}</small></p>)}</div>}
       <label>Vincular a un cliente existente<input placeholder="Buscar por nombre, email o teléfono" value={query} onChange={event => setQuery(event.target.value)} /></label>{searchError && <p role="alert">{searchError}</p>}
-      <label>Ficha del cliente<select value={target} onChange={event => { setTarget(event.target.value); setConfirmDistinct(false); }}><option value="">Elegir…</option><option value="new">Crear un cliente nuevo</option>{choices.map(customer => { const match = matches.find(item => item.id === customer.id); return <option key={customer.id} value={customer.id} disabled={match?.is_active === false || Boolean(match?.linked_account_id)}>{customer.name} · {customer.email || customer.phone || `#${customer.id}`}</option>; })}</select></label>
+      <label>Ficha del cliente<select value={target} onChange={event => { setTarget(event.target.value); setConfirmDistinct(false); setConfirmRelink(false); }}><option value="">Elegir…</option>{!account.customer_id && <option value="new">Crear un cliente nuevo</option>}{choices.map(customer => { const match = matches.find(item => item.id === customer.id); return <option key={customer.id} value={customer.id} disabled={match?.is_active === false || Boolean(match?.linked_account_id)}>{customer.name} · {customer.email || customer.phone || `#${customer.id}`}</option>; })}</select></label>
       {target === 'new' && matches.length > 0 && <label><input type="checkbox" checked={confirmDistinct} onChange={event => setConfirmDistinct(event.target.checked)} />Confirmo que es otra persona o comercio y corresponde crear una ficha nueva.</label>}
+      {relinking && <label><input type="checkbox" checked={confirmRelink} onChange={event => setConfirmRelink(event.target.checked)} />Confirmo que esta cuenta pertenece a la ficha seleccionada y quiero cambiar su asociación.</label>}
+      {relinking && <button type="button" disabled={busy || !confirmRelink} onClick={() => void update(account, account.status, Number(target))}>Vincular cuenta a la ficha seleccionada</button>}
       </details>
-    </>}
+    </>
     <div className={styles.actions}>{account.status !== 'approved' && <button disabled={busy || (needsReview && !target && !account.customer_id) || (target === 'new' && matches.length > 0 && !confirmDistinct)} onClick={() => void update(account, 'approved', target === 'new' ? null : Number(target) || account.customer_id, target === 'new', confirmDistinct)}>Aceptar</button>}{account.status === 'pending' && <button disabled={busy} onClick={() => void update(account, 'rejected')}>Rechazar</button>}{account.status === 'approved' && <button disabled={busy} onClick={() => void update(account, 'blocked')}>Suspender</button>}<a target="_blank" rel="noreferrer" href={`https://wa.me/${whatsappNumber(account.phone)}`}>WhatsApp</a></div>
   </article>;
 }

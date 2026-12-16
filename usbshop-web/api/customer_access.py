@@ -19,6 +19,30 @@ def name_key(value):
     return tuple(sorted(words)) if len(words) >= 2 else ()
 
 
+def name_keys_match(left, right):
+    if not left or not right or len(left) != len(right):
+        return False
+    unmatched = list(right)
+    remaining = []
+    exact_matches = 0
+    for word in left:
+        if word in unmatched:
+            unmatched.remove(word)
+            exact_matches += 1
+        else:
+            remaining.append(word)
+    if not exact_matches:
+        return False
+    for word in remaining:
+        match = next((candidate for candidate in unmatched
+                      if min(len(word), len(candidate)) >= 3
+                      and (word.startswith(candidate) or candidate.startswith(word))), None)
+        if match is None:
+            return False
+        unmatched.remove(match)
+    return not unmatched
+
+
 def phone_keys(value):
     digits = re.sub(r'\D', '', str(value or ''))
     if digits.startswith('00'):
@@ -36,7 +60,7 @@ def phone_keys(value):
 
 
 def customer_match_index(conn):
-    index = {'email': {}, 'phone': {}, 'name': {}}
+    index = {'email': {}, 'phone': {}, 'name': {}, 'name_candidates': []}
     rows = conn.execute('''SELECT c.id, c.name, c.email, c.phone, c.is_active,
         a.id AS linked_account_id FROM customers c LEFT JOIN buyer_accounts a ON a.customer_id = c.id
         WHERE c.deleted_at IS NULL ORDER BY c.id''').fetchall()
@@ -49,6 +73,8 @@ def customer_match_index(conn):
             for key in values:
                 if key:
                     index[kind].setdefault(key, []).append(customer)
+        if keys['name'][0]:
+            index['name_candidates'].append((keys['name'][0], customer))
     return index
 
 
@@ -62,6 +88,11 @@ def customer_matches(index, account):
                 match = found.setdefault(customer['id'], {**customer, 'match_reasons': []})
                 if kind not in match['match_reasons']:
                     match['match_reasons'].append(kind)
+    for candidate_key, customer in index['name_candidates']:
+        if name_keys_match(keys['name'][0], candidate_key):
+            match = found.setdefault(customer['id'], {**customer, 'match_reasons': []})
+            if 'name' not in match['match_reasons']:
+                match['match_reasons'].append('name')
     return sorted(found.values(), key=lambda item: (-len(item['match_reasons']), item['id']))
 
 
@@ -329,9 +360,10 @@ def install(app, m):
             rows = [dict(row) for row in conn.execute('''SELECT a.id, a.email, a.name, a.phone,
                 a.status, a.customer_id, a.created_at, c.name AS customer_name FROM buyer_accounts a
                 LEFT JOIN customers c ON c.id = a.customer_id ORDER BY a.created_at DESC''').fetchall()]
-            index = customer_match_index(conn) if any(not row['customer_id'] for row in rows) else None
+            index = customer_match_index(conn) if rows else None
             for row in rows:
-                row['matches'] = customer_matches(index, row) if not row['customer_id'] else []
+                matches = customer_matches(index, row) if index else []
+                row['matches'] = [match for match in matches if match['id'] != row['customer_id']]
             return rows
         finally:
             conn.close()
@@ -438,6 +470,17 @@ def install(app, m):
                         VALUES (?, ?, ?, ?, 'CONTADO', 1) RETURNING id''',
                         (row['name'], row['email'], row['phone'], datetime.now(timezone.utc).isoformat())).fetchone()
                     customer_id = inserted['id']
+            elif payload.get('customer_id') is not None:
+                customer_id = int(payload['customer_id'])
+                customer = conn.execute('SELECT * FROM customers WHERE id = ? AND deleted_at IS NULL AND COALESCE(is_active, 1) = 1',
+                                        (customer_id,)).fetchone()
+                if not customer:
+                    raise HTTPException(400, 'Cliente activo no encontrado')
+                if conn.execute('SELECT id FROM buyer_accounts WHERE customer_id = ? AND id <> ?',
+                                (customer_id, account_id)).fetchone():
+                    raise HTTPException(409, 'El cliente ya tiene otra cuenta vinculada')
+                conn.execute('UPDATE buyer_accounts SET name = ?, phone = ? WHERE id = ?',
+                             (customer['name'], customer['phone'] or row['phone'], account_id))
             conn.execute('''UPDATE buyer_accounts SET status = ?, customer_id = ?,
                 session_version = session_version + 1 WHERE id = ?''', (status, customer_id, account_id))
             # Blocking also revokes outstanding invitations and password links.
