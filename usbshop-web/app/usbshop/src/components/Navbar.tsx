@@ -121,15 +121,15 @@ const getAnnualCampaignBanner = (now: Date): CampaignBanner | null => {
   }
 
   const christmasStart = new Date(year, 11, 25);
-  if (withinWindow(christmasStart, campaignLeadDays, 1)) {
+  if (withinWindow(christmasStart, 24, 7)) {
     return {
       variant: "standard",
       theme: "christmas",
-      eyebrow: "Navidad USB Shop",
-      title: "Regalos para el arbol",
+      eyebrow: "¡Felices Fiestas!",
+      title: "Un saludo especial de USB Shop",
       message:
-        "Regalos con clima festivo, colores de temporada y opciones listas para celebrar.",
-      meta: "Magia de fin de ano",
+        "Gracias por acompañarnos. Que tengas un gran cierre de año y unas lindas celebraciones.",
+      meta: "Con cariño, todo el equipo de USB Shop",
       ctaLabel: "Ver catalogo",
       href: "#catalogo",
     };
