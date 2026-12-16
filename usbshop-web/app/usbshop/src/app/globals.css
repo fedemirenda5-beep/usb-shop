@@ -1096,6 +1096,32 @@ a:focus-visible {
     inset 0 1px 0 rgba(255, 255, 255, 0.84);
 }
 
+.navbar-note--christmas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.78;
+  background-image:
+    radial-gradient(circle, #fff 0 2px, transparent 2.5px),
+    radial-gradient(circle, #fff 0 1.5px, transparent 2px),
+    radial-gradient(circle, #dbeafe 0 2px, transparent 2.5px);
+  background-size: 86px 100px, 128px 124px, 164px 138px;
+  background-position: 18px 0, 62px 24px, 31px 55px;
+  animation: navbarBannerSnow 8s linear infinite;
+}
+
+.navbar-note--christmas::after {
+  z-index: 0;
+}
+
+.navbar-note--christmas .navbar-note-visual,
+.navbar-note--christmas .navbar-note-copy {
+  position: relative;
+  z-index: 1;
+}
+
 .navbar-note--christmas .navbar-note-kicker {
   color: #15803d;
 }
@@ -1387,10 +1413,11 @@ a:focus-visible {
 .navbar-note-snow {
   position: absolute;
   z-index: 1;
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(0 1px 3px rgba(59, 130, 246, 0.62));
   animation: navbarSnowFall 2.8s linear infinite;
 }
 
@@ -1435,6 +1462,15 @@ a:focus-visible {
   }
   50% {
     transform: translate(3px, -2px);
+  }
+}
+
+@keyframes navbarBannerSnow {
+  from {
+    background-position: 18px -100px, 62px -124px, 31px -138px;
+  }
+  to {
+    background-position: 24px 120px, 56px 160px, 37px 138px;
   }
 }
 
