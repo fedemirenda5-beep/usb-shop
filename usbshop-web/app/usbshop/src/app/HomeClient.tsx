@@ -1765,7 +1765,7 @@ export default function HomeClient({
 
   return (
     <main className="page storefront storefront--home">
-      <Navbar cartCount={totalItems} cartTotal={total} onCartClick={handleOpenCart} showTrust={false}>
+      <Navbar cartCount={totalItems} cartTotal={total} onCartClick={handleOpenCart}>
         <div className="hero-search hero-search--standalone">
           <svg className="shop-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" strokeLinecap="round" />
