@@ -367,6 +367,18 @@ a:focus-visible {
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
 }
 
+.navbar-seasonal-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 0 auto 14px;
+}
+
+.navbar-seasonal-wrap .navbar-note {
+  flex: 0 1 980px;
+  max-width: 980px;
+}
+
 .navbar-note:hover {
   transform: translateY(-2px);
   box-shadow: 0 18px 34px rgba(15, 23, 42, 0.12);
@@ -1087,13 +1099,12 @@ a:focus-visible {
 .navbar-note--christmas {
   grid-template-columns: 144px minmax(0, 1fr);
   gap: 14px;
-  border-color: rgba(34, 197, 94, 0.32);
-  background:
-    linear-gradient(135deg, rgba(240, 253, 244, 0.99), rgba(254, 242, 242, 0.96)),
-    linear-gradient(90deg, rgba(34, 197, 94, 0.08), rgba(239, 68, 68, 0.08));
+  border-color: rgba(212, 175, 55, 0.45);
+  background: linear-gradient(112deg, #102a24, #183d32 62%, #214536);
+  color: #f8fafc;
   box-shadow:
-    0 16px 34px rgba(34, 197, 94, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.84);
+    0 16px 34px rgba(15, 42, 34, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .navbar-note--christmas::before {
@@ -1114,6 +1125,7 @@ a:focus-visible {
 
 .navbar-note--christmas::after {
   z-index: 0;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.14), transparent 68%);
 }
 
 .navbar-note--christmas .navbar-note-visual,
@@ -1123,17 +1135,27 @@ a:focus-visible {
 }
 
 .navbar-note--christmas .navbar-note-kicker {
-  color: #15803d;
+  color: #e7c96a;
 }
 
 .navbar-note--christmas .navbar-note-title {
-  color: #b91c1c;
+  color: #fff;
+  font-size: clamp(24px, 3vw, 34px);
+}
+
+.navbar-note--christmas .navbar-note-text {
+  color: rgba(248, 250, 252, 0.82);
+  font-size: 14px;
+}
+
+.navbar-note--christmas .navbar-note-cta {
+  color: #f2d77a;
 }
 
 .navbar-note--christmas .navbar-note-meta {
-  background: rgba(255, 255, 255, 0.88);
-  border-color: rgba(34, 197, 94, 0.22);
-  color: #15803d;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(212, 175, 55, 0.25);
+  color: #f2d77a;
 }
 
 .navbar-note--worldcup {
@@ -1303,9 +1325,9 @@ a:focus-visible {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(circle at top left, rgba(255, 255, 255, 0.9), transparent 40%),
-    linear-gradient(145deg, rgba(240, 253, 244, 0.98), rgba(220, 252, 231, 0.92));
-  border: 1px solid rgba(34, 197, 94, 0.24);
+    radial-gradient(circle at 30% 20%, rgba(212, 175, 55, 0.16), transparent 38%),
+    linear-gradient(145deg, #173b30, #102a24);
+  border: 1px solid rgba(212, 175, 55, 0.24);
 }
 
 .navbar-note-christmas-scene {
@@ -1324,9 +1346,9 @@ a:focus-visible {
 }
 
 .navbar-note-pine > path:first-child {
-  fill: #15803d;
-  stroke: #166534;
-  stroke-width: 1.5;
+  fill: #0f5132;
+  stroke: #78977f;
+  stroke-width: 1.2;
 }
 
 .navbar-note-pine-trunk {
@@ -1334,15 +1356,15 @@ a:focus-visible {
 }
 
 .navbar-note-pine-star {
-  fill: #facc15;
+  fill: #e7c96a;
 }
 
 .navbar-note-pine-ornament--red {
-  fill: #ef4444;
+  fill: #9c3842;
 }
 
 .navbar-note-pine-ornament--gold {
-  fill: #facc15;
+  fill: #e7c96a;
 }
 
 .navbar-note-sleigh {
@@ -1353,61 +1375,61 @@ a:focus-visible {
 
 .navbar-note-sleigh-runner {
   fill: none;
-  stroke: #7f1d1d;
-  stroke-width: 3;
+  stroke: #d7bd75;
+  stroke-width: 2.4;
   stroke-linecap: round;
 }
 
 .navbar-note-sleigh-body {
-  fill: #dc2626;
-  stroke: #991b1b;
-  stroke-width: 1;
+  fill: #7f2734;
+  stroke: #d7bd75;
+  stroke-width: 1.2;
 }
 
 .navbar-note-sleigh-trim {
-  stroke: #facc15;
-  stroke-width: 2.5;
+  stroke: #e7c96a;
+  stroke-width: 2;
   stroke-linecap: round;
 }
 
 .navbar-note-santa-coat,
 .navbar-note-santa-hat {
-  fill: #dc2626;
+  fill: #a52c3b;
 }
 
 .navbar-note-santa-belt {
-  stroke: #7f1d1d;
-  stroke-width: 2;
+  stroke: #f2d77a;
+  stroke-width: 1.5;
 }
 
 .navbar-note-santa-face {
-  fill: #f8c9a3;
+  fill: #e9bd98;
 }
 
 .navbar-note-santa-beard,
 .navbar-note-santa-hat-trim,
 .navbar-note-santa-hat-pom {
-  fill: #fff;
+  fill: #f2eee4;
 }
 
 .navbar-note-santa-hat-trim {
-  stroke: #fff;
-  stroke-width: 3;
+  stroke: #f2eee4;
+  stroke-width: 2.5;
   stroke-linecap: round;
 }
 
 .navbar-note-present--one {
-  fill: #7c3aed;
+  fill: #a52c3b;
 }
 
 .navbar-note-present--two {
-  fill: #16a34a;
+  fill: #c7a64d;
 }
 
 .navbar-note-present-ribbon {
   fill: none;
-  stroke: #fef3c7;
-  stroke-width: 2;
+  stroke: #f2eee4;
+  stroke-width: 1.6;
 }
 
 .navbar-note-snow {

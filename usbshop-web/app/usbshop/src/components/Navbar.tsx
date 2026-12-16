@@ -301,42 +301,6 @@ export default function Navbar({
           </Link>
         </div>
         {children}
-        {showTrust && campaignBanner ? (
-          <Link
-            href={campaignBanner.href}
-            className={`navbar-note navbar-note--${campaignBanner.variant} navbar-note--${campaignBanner.theme}`}
-            aria-label={`${campaignBanner.eyebrow}: ${campaignBanner.title || campaignBanner.message}`}
-          >
-            <CampaignVisual theme={campaignBanner.theme} />
-            <div className="navbar-note-copy">
-              <div className="navbar-note-topline">
-                <span className="navbar-note-kicker">{campaignBanner.eyebrow}</span>
-                {campaignBanner.theme !== "childrensday" && campaignBanner.theme !== "christmas" ? (
-                  <span className="navbar-note-chip">Curaduria USB Shop</span>
-                ) : null}
-              </div>
-              {campaignBanner.title ? (
-                <strong className="navbar-note-title">{campaignBanner.title}</strong>
-              ) : null}
-              {campaignBanner.message ? (
-                <span className="navbar-note-text">{campaignBanner.message}</span>
-              ) : null}
-              <div
-                className={`navbar-note-footer ${
-                  campaignBanner.meta ? "" : "navbar-note-footer--cta-only"
-                }`}
-              >
-                {campaignBanner.meta ? (
-                  <span className="navbar-note-meta">{campaignBanner.meta}</span>
-                ) : null}
-                <span className="navbar-note-cta">
-                  {campaignBanner.ctaLabel}
-                  <span aria-hidden="true">-&gt;</span>
-                </span>
-              </div>
-            </div>
-          </Link>
-        ) : null}
         <div className={`navbar-account-actions${buyer ? ' navbar-account-actions--signed-in' : ''}`}>
         <BuyerNav />
         {approved && (onCartClick ? (
@@ -351,6 +315,45 @@ export default function Navbar({
         </div>
       </div>
       {!loading && !buyer && <p className="buyer-access-note">Ingresá para ver precios y comprar.</p>}
-    </header><BuyerWelcome /></>
+    </header>
+    {showTrust && campaignBanner ? (
+      <div className="navbar-seasonal-wrap">
+        <Link
+          href={campaignBanner.href}
+          className={`navbar-note navbar-note--${campaignBanner.variant} navbar-note--${campaignBanner.theme}`}
+          aria-label={`${campaignBanner.eyebrow}: ${campaignBanner.title || campaignBanner.message}`}
+        >
+          <CampaignVisual theme={campaignBanner.theme} />
+          <div className="navbar-note-copy">
+            <div className="navbar-note-topline">
+              <span className="navbar-note-kicker">{campaignBanner.eyebrow}</span>
+              {campaignBanner.theme !== "childrensday" && campaignBanner.theme !== "christmas" ? (
+                <span className="navbar-note-chip">Curaduria USB Shop</span>
+              ) : null}
+            </div>
+            {campaignBanner.title ? (
+              <strong className="navbar-note-title">{campaignBanner.title}</strong>
+            ) : null}
+            {campaignBanner.message ? (
+              <span className="navbar-note-text">{campaignBanner.message}</span>
+            ) : null}
+            <div
+              className={`navbar-note-footer ${
+                campaignBanner.meta ? "" : "navbar-note-footer--cta-only"
+              }`}
+            >
+              {campaignBanner.meta ? (
+                <span className="navbar-note-meta">{campaignBanner.meta}</span>
+              ) : null}
+              <span className="navbar-note-cta">
+                {campaignBanner.ctaLabel}
+                <span aria-hidden="true">-&gt;</span>
+              </span>
+            </div>
+          </div>
+        </Link>
+      </div>
+    ) : <BuyerWelcome />}
+    </>
   );
 }
