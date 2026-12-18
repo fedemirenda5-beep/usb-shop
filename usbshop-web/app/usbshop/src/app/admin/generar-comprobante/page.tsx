@@ -90,6 +90,14 @@ const normalizeSearchValue = (value: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase();
+const getProductBarcodes = (product: ProductOption) =>
+  Array.from(
+    new Set(
+      [product.barcode, ...(product.barcodes || [])]
+        .map((value) => String(value || '').trim())
+        .filter(Boolean)
+    )
+  );
 const normalizeCategoryName = (value?: string | null) => normalizeSearchValue(String(value || ''));
 const isNokia106ExceptionProduct = (value?: string | null) => {
   const normalized = normalizeSearchValue(String(value || ''));
@@ -852,7 +860,7 @@ export default function GenerarComprobantePage() {
     const normalizedValue = rawValue.trim().toLowerCase();
     if (!normalizedValue) return null;
     return (
-      products.find((product) => (product.barcodes || [product.barcode]).some((barcode) => String(barcode || '').trim().toLowerCase() === normalizedValue)) ||
+      products.find((product) => getProductBarcodes(product).some((barcode) => barcode.toLowerCase() === normalizedValue)) ||
       products.find((product) => String(product.sku || '').trim().toLowerCase() === normalizedValue) ||
       products.find((product) => String(product.id) === normalizedValue) ||
       null
@@ -887,7 +895,7 @@ export default function GenerarComprobantePage() {
     const remoteProducts = await loadScannerProducts(rawValue);
     const normalizedValue = rawValue.trim().toLowerCase();
     return (
-      remoteProducts.find((product) => (product.barcodes || [product.barcode]).some((barcode) => String(barcode || '').trim().toLowerCase() === normalizedValue)) ||
+      remoteProducts.find((product) => getProductBarcodes(product).some((barcode) => barcode.toLowerCase() === normalizedValue)) ||
       remoteProducts.find((product) => String(product.sku || '').trim().toLowerCase() === normalizedValue) ||
       remoteProducts.find((product) => String(product.id) === normalizedValue) ||
       null
@@ -1574,7 +1582,7 @@ export default function GenerarComprobantePage() {
                     <div className={styles.productSearchMain}>
                       <strong>{scannedDraft.product.name}</strong>
                       <span>
-                        #{scannedDraft.product.id} · {scannedDraft.product.sku || 'Sin SKU'} · Cod. {(scannedDraft.product.barcodes || [scannedDraft.product.barcode]).filter(Boolean).join(', ') || '-'} · Disponible local {scannedDraft.product.available_stock ?? scannedDraft.product.stock}
+                        #{scannedDraft.product.id} · {scannedDraft.product.sku || 'Sin SKU'} · Cod. {getProductBarcodes(scannedDraft.product).join(', ') || '-'} · Disponible local {scannedDraft.product.available_stock ?? scannedDraft.product.stock}
                       </span>
                     </div>
                   </div>
@@ -1630,7 +1638,7 @@ export default function GenerarComprobantePage() {
                           </div>
                           <div className={styles.productSearchMain}>
                             <strong>{product.name}</strong>
-                          <span>#{product.id} · {product.sku || 'Sin SKU'} · Cod. {(product.barcodes || [product.barcode]).filter(Boolean).join(', ') || '-'} · Disponible local {product.available_stock ?? product.stock}</span>
+                          <span>#{product.id} · {product.sku || 'Sin SKU'} · Cod. {getProductBarcodes(product).join(', ') || '-'} · Disponible local {product.available_stock ?? product.stock}</span>
                           </div>
                         </div>
                         <div className={styles.productSearchPrices}>
@@ -1702,7 +1710,7 @@ export default function GenerarComprobantePage() {
                             <strong>{selectedProduct?.name || `Producto #${item.product_id}`}</strong>
                             <div className={styles.itemMeta}>
                               {selectedProduct
-                                ? `${selectedProduct.sku || 'Sin SKU'} · Cod. ${(selectedProduct.barcodes || [selectedProduct.barcode]).filter(Boolean).join(', ') || '-'}${item.manual_price ? ' · precio manual' : ''}${item.imeis.length > 0 ? ` · IMEIs ${item.imeis.join(', ')}` : ''}`
+                                ? `${selectedProduct.sku || 'Sin SKU'} · Cod. ${getProductBarcodes(selectedProduct).join(', ') || '-'}${item.manual_price ? ' · precio manual' : ''}${item.imeis.length > 0 ? ` · IMEIs ${item.imeis.join(', ')}` : ''}`
                                 : 'Producto no encontrado'}
                             </div>
                             {productRequiresImei(selectedProduct) && ['FACTURA', 'NOTA_CREDITO'].includes(form.document_type) ? (

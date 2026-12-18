@@ -19,6 +19,7 @@ const holder = { ...car, id: 101, name: 'Soporte para auto', sku: 'SOPORTE', sto
       if (url.pathname === '/auth/me') return route.fulfill({ json: { id: 1, username: 'test', role: 'admin' } });
       if (url.pathname === '/admin/products') {
         const query = url.searchParams.get('q') || '';
+        if (query === '654321') return route.fulfill({ json: [{ ...car, barcode: '654321', barcodes: [] }] });
         if (query === 'varios') return route.fulfill({ json: Array.from({ length: 13 }, (_, index) => ({ ...car, id: index + 1, name: `Producto ${index + 1}` })).slice(0, Number(url.searchParams.get('limit'))) });
         if (query === 'soporte') {
           oldRequestStarted();
