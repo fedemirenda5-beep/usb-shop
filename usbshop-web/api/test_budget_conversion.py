@@ -12,6 +12,16 @@ class BudgetConversionTests(unittest.TestCase):
     invoice = fixtures.ConsignmentTests.invoice
     stock = fixtures.ConsignmentTests.stock
 
+    def test_same_invoice_request_key_recovers_original_invoice_once(self):
+        key = 'invoice-retry-' + __import__('uuid').uuid4().hex
+        first = self.invoice(quantity=2, idempotency_key=key)
+        replay = self.invoice(quantity=2, idempotency_key=key)
+        self.assertEqual(replay['id'], first['id'])
+        header, items, count, movements = self.document(first['id'])
+        self.assertEqual(count, 1)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(self.stock()[0], 8)
+
     def document(self, invoice_id):
         conn = main._connect()
         try:

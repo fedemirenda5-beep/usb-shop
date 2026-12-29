@@ -1869,6 +1869,20 @@ def _ensure_imei_id_default(conn: DBConn, table_name: str) -> None:
     conn.execute(f"SELECT setval('{sequence}', COALESCE(MAX(id), 0) + 1, false) FROM {table_name}")
 
 
+def _ensure_invoice_request_table(conn: DBConn) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS invoice_requests (
+            request_key TEXT PRIMARY KEY,
+            fingerprint TEXT NOT NULL,
+            invoice_id INTEGER
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_invoice_requests_invoice_id ON invoice_requests(invoice_id)")
+    _invalidate_table_cache("invoice_requests")
+
+
 def _ensure_invoice_item_imeis_table(conn: DBConn) -> None:
     if DB_IS_POSTGRES:
         conn.execute(
@@ -9469,6 +9483,11 @@ def admin_create_invoice(
     consignment_id = consignments.positive_int(payload['consignment_id'], 'Consignacion') if payload.get('consignment_id') else None
     consignment_request_key = consignments.request_key(payload) if consignment_id else None
     consignment_fingerprint = json.dumps(payload, sort_keys=True) if consignment_id else None
+    invoice_request_key = str(payload.get("idempotency_key") or "").strip()
+    if invoice_request_key and len(invoice_request_key) > 128:
+        raise HTTPException(400, "Identificador de operacion invalido")
+    invoice_request_payload = {key: value for key, value in payload.items() if key != "idempotency_key"}
+    invoice_request_fingerprint = json.dumps(invoice_request_payload, sort_keys=True, ensure_ascii=False)
     if consignment_id and (document_type != "FACTURA" or order_id):
         raise HTTPException(400, "La consignacion solo se vincula a una venta, sin pedido web")
     created_at = str(payload.get("created_at") or "").strip() or datetime.utcnow().isoformat()
@@ -9479,6 +9498,7 @@ def admin_create_invoice(
     conn = _connect()
     try:
         _ensure_syncable_tables(conn)
+        _ensure_invoice_request_table(conn)
         _ensure_invoice_payment_method_column(conn)
         _ensure_invoice_special_discount_column(conn)
         _ensure_products_barcode_column(conn)
@@ -9486,6 +9506,41 @@ def admin_create_invoice(
         _ensure_invoice_item_imeis_table(conn)
         _ensure_sellers_table(conn)
         _lock_inventory(conn)
+        if invoice_request_key:
+            previous_request = conn.execute(
+                "SELECT fingerprint, invoice_id FROM invoice_requests WHERE request_key = ?",
+                (invoice_request_key,),
+            ).fetchone()
+            if previous_request:
+                if str(previous_request["fingerprint"] or "") != invoice_request_fingerprint:
+                    raise HTTPException(409, "La operacion ya fue utilizada con otros datos")
+                previous_invoice_id = int(previous_request["invoice_id"] or 0)
+                previous_invoice = conn.execute(
+                    """
+                    SELECT id, customer_id, total, document_type, sale_mode, price_list,
+                           external_ref, payment_method, seller_id, commission_amount,
+                           special_discount
+                    FROM invoices
+                    WHERE id = ?
+                    """,
+                    (previous_invoice_id,),
+                ).fetchone()
+                if previous_invoice is None:
+                    raise HTTPException(409, "Esta operacion ya fue creada, pero el comprobante fue cancelado")
+                return {
+                    "id": int(previous_invoice["id"]),
+                    "customer_id": int(previous_invoice["customer_id"]) if previous_invoice["customer_id"] is not None else None,
+                    "total": round(float(previous_invoice["total"] or 0), 2),
+                    "document_type": str(previous_invoice["document_type"] or ""),
+                    "sale_mode": str(previous_invoice["sale_mode"] or ""),
+                    "price_list": int(previous_invoice["price_list"] or 0),
+                    "external_ref": str(previous_invoice["external_ref"] or ""),
+                    "payment_method": previous_invoice["payment_method"],
+                    "seller_id": int(previous_invoice["seller_id"]) if previous_invoice["seller_id"] is not None else None,
+                    "commission_amount": round(float(previous_invoice["commission_amount"] or 0), 2),
+                    "special_discount": round(float(previous_invoice["special_discount"] or 0), 2),
+                    "message": "Comprobante recuperado",
+                }
         budget = None
         is_budget_edit = budget_edit_invoice_id > 0
         budget_record_id = budget_edit_invoice_id or budget_invoice_id
@@ -9933,6 +9988,15 @@ def admin_create_invoice(
                  WHERE id = ?
                 """,
                 (next_order_status, datetime.utcnow().isoformat(), str(invoice_id), order_id),
+            )
+
+        if invoice_request_key:
+            conn.execute(
+                """
+                INSERT INTO invoice_requests (request_key, fingerprint, invoice_id)
+                VALUES (?, ?, ?)
+                """,
+                (invoice_request_key, invoice_request_fingerprint, invoice_id),
             )
 
         conn.commit()
