@@ -274,6 +274,21 @@ export default function BalancesPage() {
     [monthlySalesAll, selectedHistoryYear]
   );
 
+  const historicalMonthlySummary = useMemo(() => {
+    return historicalMonthlyItems.reduce(
+      (summary, item) => ({
+        sales: summary.sales + Number(item.sales || 0),
+        margin: summary.margin + Number(item.margin_display ?? item.margin ?? 0),
+        expenses: summary.expenses + Number(item.expenses || 0),
+        commissions: summary.commissions + Number(item.commissions || 0),
+        operatingResult:
+          summary.operatingResult + Number(item.adjusted_operating_result ?? item.operating_result ?? 0),
+        count: summary.count + Number(item.count || 0),
+      }),
+      { sales: 0, margin: 0, expenses: 0, commissions: 0, operatingResult: 0, count: 0 }
+    );
+  }, [historicalMonthlyItems]);
+
   const previousYear = currentYear ? currentYear.year - 1 : 0;
   const previousYearSnapshot = useMemo(
     () => annualHistory.find((item) => item.year === previousYear),
@@ -519,7 +534,7 @@ export default function BalancesPage() {
                 ) : null}
 
                 <div className={styles.tableWrap}>
-                  <table className={styles.table}>
+                  <table className={`${styles.table} ${styles.monthlyTable}`}>
                     <thead>
                       <tr>
                         <th>Mes</th>
@@ -726,37 +741,85 @@ export default function BalancesPage() {
               </div>
             </div>
 
-            <div className={styles.note}>
-              Cuando un mes usa productos reutilizados y no conserva costo historico, el admin muestra un margen ajustado basado en la rentabilidad anual guardada en la app de escritorio.
-            </div>
+            <div className={styles.monthlyDashboard}>
+              <div className={styles.monthlySummaryGrid}>
+                <article className={styles.monthlyMetric}>
+                  <span>Ventas del año</span>
+                  <strong>{money(historicalMonthlySummary.sales)}</strong>
+                  <small>{integer(historicalMonthlySummary.count)} comprobantes</small>
+                </article>
+                <article className={styles.monthlyMetric}>
+                  <span>Margen visible</span>
+                  <strong>{money(historicalMonthlySummary.margin)}</strong>
+                  <small>
+                    {historicalMonthlySummary.sales > 0
+                      ? `${((historicalMonthlySummary.margin / historicalMonthlySummary.sales) * 100).toFixed(1)}% sobre ventas`
+                      : 'Sin ventas registradas'}
+                  </small>
+                </article>
+                <article className={styles.monthlyMetric}>
+                  <span>Gastos + comisiones</span>
+                  <strong>{money(historicalMonthlySummary.expenses + historicalMonthlySummary.commissions)}</strong>
+                  <small>{money(historicalMonthlySummary.expenses)} gastos · {money(historicalMonthlySummary.commissions)} comisiones</small>
+                </article>
+                <article className={`${styles.monthlyMetric} ${historicalMonthlySummary.operatingResult >= 0 ? styles.monthlyMetricPositive : styles.monthlyMetricNegative}`}>
+                  <span>Resultado operativo</span>
+                  <strong>{money(historicalMonthlySummary.operatingResult)}</strong>
+                  <small>{historicalMonthlySummary.operatingResult >= 0 ? 'Resultado positivo' : 'Resultado negativo'}</small>
+                </article>
+              </div>
 
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <div className={styles.monthlyTableWrap}>
+                <table className={`${styles.table} ${styles.monthlyTable}`}>
                 <thead>
                   <tr>
                     <th>Mes</th>
                     <th>Ventas</th>
                     <th>Margen visible</th>
+                    <th>Gastos</th>
+                    <th>Comisiones</th>
                     <th>Resultado operativo</th>
                     <th>Comprobantes</th>
                   </tr>
                 </thead>
                 <tbody>
                   {historicalMonthlyItems.length === 0 ? (
-                    <tr><td colSpan={5}>No hay meses para el año seleccionado.</td></tr>
+                    <tr><td colSpan={7}>No hay meses para el año seleccionado.</td></tr>
                   ) : (
                     historicalMonthlyItems.map((item) => (
                       <tr key={item.month}>
-                        <td>{formatMonthLabel(item.month)}</td>
-                        <td>{money(item.sales)}</td>
-                        <td>{money(item.margin_display ?? item.margin)}</td>
-                        <td>{money(item.adjusted_operating_result ?? item.operating_result)}</td>
-                        <td>{integer(item.count)}</td>
+                        <td><strong className={styles.monthName}>{formatMonthLabel(item.month)}</strong></td>
+                        <td className={styles.numericCell}>
+                          <strong>{money(item.sales)}</strong>
+                          {item.sales > 0 ? <span className={styles.tableSubtext}>Mes facturado</span> : <span className={styles.tableSubtext}>Sin ventas</span>}
+                        </td>
+                        <td className={styles.numericCell}>
+                          <strong>{money(item.margin_display ?? item.margin)}</strong>
+                          {item.sales > 0 ? (
+                            <span className={styles.tableSubtext}>
+                              {(((item.margin_display ?? item.margin) / item.sales) * 100).toFixed(1)}% margen
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className={styles.numericCell}>{money(item.expenses ?? 0)}</td>
+                        <td className={styles.numericCell}>{money(item.commissions ?? 0)}</td>
+                        <td className={styles.numericCell}>
+                          {(() => {
+                            const result = item.adjusted_operating_result ?? item.operating_result;
+                            return (
+                              <span className={`${styles.resultBadge} ${result >= 0 ? styles.resultPositive : styles.resultNegative}`}>
+                                {money(result)}
+                              </span>
+                            );
+                          })()}
+                        </td>
+                        <td className={styles.numericCell}><span className={styles.countBadge}>{integer(item.count)}</span></td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </section>
         </>
