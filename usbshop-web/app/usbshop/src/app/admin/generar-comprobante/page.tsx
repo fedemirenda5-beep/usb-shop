@@ -7,7 +7,6 @@ import { fetchApiResponse, getApiBaseUrl, getFriendlyApiError, loadRuntimeConfig
 import { ADMIN_LIMITS } from '../adminConfig';
 import { argentinaDateTimeLocalToIso, getArgentinaNowDateTimeLocalInput, toArgentinaDateTimeLocalInput } from '@/lib/datetime';
 import styles from '../comprobantes/comprobantes.module.css';
-import { consignmentRequest, type Consignment, type ConsignmentDetail } from '@/lib/consignments';
 import { createOrderIdempotencyKey } from '@/lib/api';
 import { ImeiReportDialog, type ImeiLookupResponse } from '@/components/ImeiReport';
 
@@ -134,7 +133,6 @@ const calculateCommissionPreview = ({
   celularesCategoryIds,
   productMap,
   specialDiscount,
-  isConsignment = false,
   priceList = 0,
 }: {
   items: InvoiceFormItem[];
@@ -143,7 +141,6 @@ const calculateCommissionPreview = ({
   celularesCategoryIds: Set<number>;
   productMap: Map<number, ProductOption>;
   specialDiscount: number;
-  isConsignment?: boolean;
   priceList?: number;
 }) => {
   const normalizedItems = items
@@ -161,7 +158,7 @@ const calculateCommissionPreview = ({
         cost: Math.max(0, Number(product?.cost || 0)),
         quantity,
         line_total: lineTotal,
-        commission_total: isConsignment ? round(quantity * Math.min(unitPrice, Math.max(0, listPrice)), 2) : lineTotal,
+        commission_total: lineTotal,
       };
     })
     .filter((item) => item.line_total > 0);
@@ -270,9 +267,6 @@ export default function GenerarComprobantePage() {
   const [returnReady, setReturnReady] = useState(false);
   const [returnError, setReturnError] = useState('');
   const [returnReason, setReturnReason] = useState('Devolución del cliente');
-  const [consignmentId, setConsignmentId] = useState(Number(searchParams?.get('consignment_id') || 0));
-  const [consignmentOptions, setConsignmentOptions] = useState<Consignment[]>([]);
-  const [consignmentDetail, setConsignmentDetail] = useState<ConsignmentDetail | null>(null);
   const invoiceSubmitting = useRef(false);
   const invoiceAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
@@ -557,7 +551,6 @@ export default function GenerarComprobantePage() {
         const subtotal = draft.items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
         const discountPercent = subtotal > 0 ? Number(draft.invoice.special_discount || 0) / subtotal * 100 : 0;
         if (!active) return;
-        setConsignmentId(0);
         setForm({
           order_id: '', customer_id: String(draft.invoice.customer_id), document_type: 'NOTA_CREDITO',
           sale_mode: draft.invoice.sale_mode || 'CONTADO', seller_id: String(draft.invoice.seller_id || ''),
@@ -672,11 +665,10 @@ export default function GenerarComprobantePage() {
             celularesCategoryIds,
             productMap,
             specialDiscount,
-            isConsignment: form.document_type === 'FACTURA' && !form.order_id && consignmentId > 0,
             priceList: Number(form.price_list || 0),
           })
         : 0,
-    [celularesCategoryIds, form.items, form.document_type, form.order_id, form.price_list, consignmentId, productMap, selectedSeller, specialDiscount]
+    [celularesCategoryIds, form.items, form.document_type, form.order_id, form.price_list, productMap, selectedSeller, specialDiscount]
   );
   const documentBehavior = useMemo(() => {
     if (form.document_type === 'NOTA_CREDITO') {
@@ -717,7 +709,7 @@ export default function GenerarComprobantePage() {
   );
   const shouldAppendWarrantyNote = form.document_type === 'FACTURA' && hasCellphoneItems;
 
-  const canSubmitWithoutCustomer = Boolean(form.order_id) && !['NOTA_CREDITO', 'CONSIGNACION'].includes(form.document_type);
+  const canSubmitWithoutCustomer = Boolean(form.order_id) && form.document_type !== 'NOTA_CREDITO';
 
   const commitImeiToInvoiceItem = (index: number, scannedValue: string) => {
     if (form.items.some(item => item.imeis.includes(scannedValue))) return false;
@@ -1155,7 +1147,6 @@ export default function GenerarComprobantePage() {
   };
 
   const selectCustomer = (customer: CustomerOption) => {
-    setConsignmentId(0);
     setCustomerSearch(customer.name);
     setCustomerOptions((current) => uniqById([customer, ...current]));
     setForm((current) => ({
@@ -1225,10 +1216,6 @@ export default function GenerarComprobantePage() {
       setError('Esta devolución debe contener únicamente el equipo consultado, con su IMEI y cantidad 1.');
       return;
     }
-    if (form.document_type === 'FACTURA' && consignmentId && (!consignmentDetail || consignmentDetail.customer_id !== Number(form.customer_id))) {
-      setError('Selecciona una consignacion del cliente antes de emitir');
-      return;
-    }
     if (hasPendingOrderCellphoneImeis) {
       setError('Escanea un IMEI por cada celular antes de emitir. Quedará registrado para el cliente y para consultar su garantía.');
       return;
@@ -1237,30 +1224,10 @@ export default function GenerarComprobantePage() {
     try {
       setCreating(true);
       setError('');
-      if (form.document_type === 'CONSIGNACION') {
-        const consignmentPayload = {
-          customer_id: Number(form.customer_id),
-          created_at: formatInputDateTime(form.created_at),
-          notes: form.notes || null,
-          items: form.items.map((item) => ({
-            product_id: Number(item.product_id),
-            quantity: Number(item.quantity),
-          })),
-        };
-        const fingerprint = JSON.stringify(consignmentPayload);
-        if (invoiceAttempt.current?.fingerprint !== fingerprint) invoiceAttempt.current = { fingerprint, key: createOrderIdempotencyKey() };
-        const data = await consignmentRequest<ConsignmentDetail>('/admin/consignments', {
-          ...consignmentPayload,
-          idempotency_key: invoiceAttempt.current.key,
-        });
-        router.push(`/admin/consignaciones?consignment_id=${data.id}`);
-        return;
-      }
       const payload = {
         budget_invoice_id: budgetInvoiceIdParam || null,
         budget_edit_invoice_id: budgetEditIdParam || null,
         expected_sale_invoice_id: returnImei ? returnInvoiceId : null,
-        consignment_id: form.document_type === 'FACTURA' && !form.order_id ? consignmentId || null : null,
         order_id: form.order_id ? Number(form.order_id) : null,
         customer_id: Number(form.customer_id),
         document_type: form.document_type,
@@ -1300,27 +1267,6 @@ export default function GenerarComprobantePage() {
     }
   };
 
-  useEffect(() => {
-    let active = true;
-    setConsignmentOptions([]);
-    if (!form.customer_id || form.document_type !== 'FACTURA' || form.order_id) return;
-    void consignmentRequest<Consignment[]>(`/admin/consignments?customer_id=${form.customer_id}&limit=${ADMIN_LIMITS.consignmentsList}`)
-      .then((data) => { if (active) setConsignmentOptions(data); })
-      .catch((err) => { if (active) setError(err.message); });
-    return () => { active = false; };
-  }, [form.customer_id, form.document_type, form.order_id]);
-
-  useEffect(() => {
-    let active = true;
-    setConsignmentDetail(null);
-    if (!consignmentId) return;
-    void consignmentRequest<ConsignmentDetail>(`/admin/consignments/${consignmentId}`)
-      .then(async (data) => {
-        await fetchProductsByIds(data.items.map((item) => item.product_id));
-        if (active) setConsignmentDetail(data);
-      }).catch((err) => { if (active) setError(err.message); });
-    return () => { active = false; };
-  }, [consignmentId]);
 
   return (
     <div className={styles.page}>
@@ -1414,21 +1360,8 @@ export default function GenerarComprobantePage() {
                   <option value="FACTURA">Factura</option>
                   <option value="NOTA_CREDITO">Nota de crédito</option>
                   <option value="PRESUPUESTO">Presupuesto</option>
-                  <option value="CONSIGNACION">Consignación</option>
                 </select>
               </label>
-              {form.document_type === 'FACTURA' && !form.order_id && <label>
-                Origen de la mercadería
-                <select value={consignmentId} disabled={creating} onChange={(event) => {
-                  setConsignmentId(Number(event.target.value));
-                  setForm((current) => ({ ...current, items: [] }));
-                }}>
-                  <option value="0">Stock disponible del local</option>
-                  {consignmentOptions.map((item) => <option key={item.id} value={item.id}>Consignación #{item.id} · {item.pending} unidades pendientes</option>)}
-                  {consignmentId > 0 && !consignmentOptions.some((item) => item.id === consignmentId) && <option value={consignmentId}>Consignación #{consignmentId}</option>}
-                </select>
-                <small>Al cambiar de origen se vacía el detalle para elegir los productos correspondientes.</small>
-              </label>}
               <label>
                 Fecha y hora
                 <input type="datetime-local" value={form.created_at} disabled={Boolean(budgetEditIdParam)} onChange={(e) => setForm((current) => ({ ...current, created_at: e.target.value }))} />
@@ -1445,9 +1378,9 @@ export default function GenerarComprobantePage() {
                 <select
                   value={form.seller_id}
                   onChange={(e) => setForm((current) => ({ ...current, seller_id: e.target.value }))}
-                  required={!['PRESUPUESTO', 'CONSIGNACION'].includes(form.document_type)}
+                  required={form.document_type !== 'PRESUPUESTO'}
                 >
-                  <option value="" disabled={!['PRESUPUESTO', 'CONSIGNACION'].includes(form.document_type)}>Selecciona un vendedor</option>
+                  <option value="" disabled={form.document_type !== 'PRESUPUESTO'}>Selecciona un vendedor</option>
                   {sellers.map((seller) => (
                     <option key={seller.id} value={seller.id}>
                       {seller.name} - {seller.commission_percent}%
@@ -1457,10 +1390,8 @@ export default function GenerarComprobantePage() {
                 <small className={styles.fieldHint}>
                   {selectedSeller
                     ? `Comision estimada: ${money(commissionPreview)}`
-                    : ['PRESUPUESTO', 'CONSIGNACION'].includes(form.document_type)
-                      ? form.document_type === 'CONSIGNACION'
-                        ? 'La entrega reserva mercadería para el cliente y no genera una venta.'
-                        : 'En presupuestos el vendedor es opcional. Al facturarlo despues, si queres, podes asignarlo ahi.'
+                    : form.document_type === 'PRESUPUESTO'
+                      ? 'En presupuestos el vendedor es opcional. Al facturarlo despues, si queres, podes asignarlo ahi.'
                       : 'El vendedor es obligatorio para emitir el comprobante'}
                 </small>
               </label>
@@ -1605,17 +1536,6 @@ export default function GenerarComprobantePage() {
                   <button type="button" className={styles.secondaryButton} onClick={() => setProductResultLimit(value => value + 12)}>Mostrar más coincidencias</button>
                 ) : null}
                 {filteredProducts.some(product => product.search_match === 'approximate') ? <p role="status">Sin coincidencias exactas. Revisá estos productos con nombres similares.</p> : null}
-                {consignmentId > 0 && form.document_type === 'FACTURA' && consignmentDetail && <div className={styles.productSearchList}>
-                  <p>En poder de {consignmentDetail.customer_name}. Agregá solo los productos vendidos y ajustá sus cantidades.</p>
-                  <p>Si aumentás el precio, la diferencia queda para la empresa. La comisión se calcula sobre el precio de la lista seleccionada.</p>
-                  {consignmentDetail.items.filter((item) => item.pending > 0).map((item) => <div key={item.product_id} className={styles.productSearchItem}>
-                    <span>{item.name} · Pendientes: {item.pending}</span>
-                    <button type="button" className={styles.secondaryButton} disabled={creating} onClick={() => {
-                      const product = productMap.get(item.product_id);
-                      if (product) addProductToInvoice(product, 1);
-                    }}>Agregar a la venta</button>
-                  </div>)}
-                </div>}
                 {!productSearch.trim() ? (
                   <div className={styles.emptyCell}>Escribí para buscar productos y ver coincidencias.</div>
                 ) : productSearchLoading ? (
@@ -1837,7 +1757,7 @@ export default function GenerarComprobantePage() {
                 className={styles.createButton}
                 disabled={creating || (!form.customer_id && !canSubmitWithoutCustomer) || form.items.length === 0}
               >
-                {creating ? 'Guardando...' : budgetEditIdParam ? 'Guardar cambios' : form.document_type === 'CONSIGNACION' ? 'Registrar consignación' : form.document_type === 'PRESUPUESTO' ? 'Guardar presupuesto' : form.document_type === 'NOTA_CREDITO' ? 'Emitir nota de crédito' : 'Emitir factura'}
+                {creating ? 'Guardando...' : budgetEditIdParam ? 'Guardar cambios' : form.document_type === 'PRESUPUESTO' ? 'Guardar presupuesto' : form.document_type === 'NOTA_CREDITO' ? 'Emitir nota de crédito' : 'Emitir factura'}
               </button>
             </div>
           </form>

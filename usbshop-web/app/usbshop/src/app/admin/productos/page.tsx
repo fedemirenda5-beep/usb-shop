@@ -1154,7 +1154,6 @@ export default function ProductosPage() {
                         {product.stock}
                       </span>
                       <div><small>Disponible: {product.available_stock ?? product.stock}</small></div>
-                      {!!product.consigned_stock && <Link href={`/admin/consignaciones?q=${encodeURIComponent(product.sku || product.name)}`}>Consignado: {product.consigned_stock}</Link>}
                     </td>
                     <td>
                       <button
