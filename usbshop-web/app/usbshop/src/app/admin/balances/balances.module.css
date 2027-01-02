@@ -84,6 +84,38 @@
   cursor: pointer;
 }
 
+.editCashButton {
+  width: fit-content;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: rgba(15, 118, 110, 0.1);
+  color: #0f766e;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.editCashPanel {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(180px, 260px) auto auto;
+  gap: 8px;
+  align-items: center;
+  background: white;
+  border: 1px solid var(--bg-soft);
+  border-radius: 14px;
+  padding: 14px;
+  max-width: 760px;
+}
+
+.editCashPanel label {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .kicker {
   color: var(--muted);
   font-size: 11px;
@@ -462,6 +494,10 @@
   }
 
   .closeYearForm {
+    grid-template-columns: 1fr;
+  }
+
+  .editCashPanel {
     grid-template-columns: 1fr;
   }
 

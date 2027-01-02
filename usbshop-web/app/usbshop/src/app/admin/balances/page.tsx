@@ -132,6 +132,9 @@ export default function BalancesPage() {
   const [isClosingYear, setIsClosingYear] = useState(false);
   const [showCloseYearForm, setShowCloseYearForm] = useState(false);
   const [closeYearCash, setCloseYearCash] = useState('');
+  const [editCashYear, setEditCashYear] = useState<number | null>(null);
+  const [editCashValue, setEditCashValue] = useState('');
+  const [isEditingCash, setIsEditingCash] = useState(false);
   const loadOverview = async () => {
     try {
       setError('');
@@ -310,6 +313,45 @@ export default function BalancesPage() {
       setCloseYearError(getFriendlyApiError(err, 'Error cerrando el año'));
     } finally {
       setIsClosingYear(false);
+    }
+  };
+
+  const openEditCash = (item: AnnualHistoryEntry) => {
+    setEditCashYear(item.year);
+    setEditCashValue(String(item.cash_balance_end || 0));
+    setCloseYearError('');
+    setCloseYearMessage('');
+  };
+
+  const handleEditAnnualCash = async () => {
+    if (editCashYear === null) return;
+    const cashClosure = Number(editCashValue);
+    if (!Number.isFinite(cashClosure) || cashClosure < 0) {
+      setCloseYearError('Ingresá un importe de caja válido, igual o mayor a cero.');
+      return;
+    }
+    try {
+      setIsEditingCash(true);
+      setCloseYearError('');
+      setCloseYearMessage('');
+      const res = await fetchApiResponse('/admin/reports/annual-close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          year: editCashYear,
+          cash_closure: cashClosure,
+          replace: true,
+        }),
+      });
+      if (!res.ok) throw new Error('No se pudo actualizar la caja del año');
+      setCloseYearMessage(`Caja de cierre ${editCashYear} actualizada.`);
+      setEditCashYear(null);
+      setEditCashValue('');
+      await loadOverview();
+    } catch (err) {
+      setCloseYearError(getFriendlyApiError(err, 'Error actualizando la caja'));
+    } finally {
+      setIsEditingCash(false);
     }
   };
 
@@ -584,6 +626,28 @@ export default function BalancesPage() {
               El capital total se calcula como stock valorizado a precio de venta, saldo de cuentas corrientes y dinero en caja. Las compras se informan aparte como inversión y reposición de stock.
             </div>
 
+            {editCashYear !== null ? (
+              <div className={styles.editCashPanel}>
+                <label htmlFor="edit-annual-cash">Dinero real en caja al cierre de {editCashYear}</label>
+                <input
+                  id="edit-annual-cash"
+                  className={styles.cashInput}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={editCashValue}
+                  onChange={(event) => setEditCashValue(event.target.value)}
+                />
+                <button type="button" className={styles.closeYearButton} onClick={handleEditAnnualCash} disabled={isEditingCash}>
+                  {isEditingCash ? 'Actualizando...' : 'Guardar caja'}
+                </button>
+                <button type="button" className={styles.closeYearCancel} onClick={() => setEditCashYear(null)} disabled={isEditingCash}>
+                  Cancelar
+                </button>
+              </div>
+            ) : null}
+
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
@@ -614,6 +678,9 @@ export default function BalancesPage() {
                             {item.is_frozen && item.closed_at ? (
                               <span className={styles.frozenMeta}>Cierre: {formatDate(item.closed_at)}</span>
                             ) : null}
+                            <button type="button" className={styles.editCashButton} onClick={() => openEditCash(item)}>
+                              Editar caja
+                            </button>
                           </div>
                         </td>
                         <td>{money(item.sales)}</td>
