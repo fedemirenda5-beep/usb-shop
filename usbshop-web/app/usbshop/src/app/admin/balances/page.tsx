@@ -130,6 +130,8 @@ export default function BalancesPage() {
   const [closeYearError, setCloseYearError] = useState('');
   const [closeYearMessage, setCloseYearMessage] = useState('');
   const [isClosingYear, setIsClosingYear] = useState(false);
+  const [showCloseYearForm, setShowCloseYearForm] = useState(false);
+  const [closeYearCash, setCloseYearCash] = useState('');
   const loadOverview = async () => {
     try {
       setError('');
@@ -160,7 +162,7 @@ export default function BalancesPage() {
 
   const currentCapitalTotal = useMemo(() => {
     if (!summary) return 0;
-    return summary.stock_value_sale + summary.cc_open_balance;
+    return summary.stock_value_sale + summary.cc_open_balance + summary.cash_on_hand;
   }, [summary]);
 
   const rollingSales = useMemo(
@@ -277,15 +279,15 @@ export default function BalancesPage() {
   const canClosePreviousYear =
     Boolean(currentYear) &&
     new Date().getMonth() === 0 &&
-    previousYear > 0 &&
-    !previousYearSnapshot?.is_frozen;
+    previousYear > 0;
 
   const handleClosePreviousYear = async () => {
     if (!currentYear || previousYear <= 0 || !canClosePreviousYear) return;
-    const confirmed = window.confirm(
-      `Se va a congelar el balance contable de ${previousYear}. Hace esto solo antes de mover stock o registrar movimientos del nuevo año.`
-    );
-    if (!confirmed) return;
+    const cashClosure = closeYearCash.trim() === '' ? null : Number(closeYearCash);
+    if (cashClosure !== null && (!Number.isFinite(cashClosure) || cashClosure < 0)) {
+      setCloseYearError('Ingresá un importe de caja válido, igual o mayor a cero.');
+      return;
+    }
     try {
       setIsClosingYear(true);
       setCloseYearError('');
@@ -293,10 +295,16 @@ export default function BalancesPage() {
       const res = await fetchApiResponse('/admin/reports/annual-close', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ year: previousYear }),
+        body: JSON.stringify({
+          year: previousYear,
+          cash_closure: cashClosure,
+          replace: Boolean(previousYearSnapshot?.is_frozen),
+        }),
       });
       if (!res.ok) throw new Error('No se pudo cerrar el año');
       setCloseYearMessage(`Cierre anual ${previousYear} guardado.`);
+      setShowCloseYearForm(false);
+      setCloseYearCash('');
       await loadOverview();
     } catch (err) {
       setCloseYearError(getFriendlyApiError(err, 'Error cerrando el año'));
@@ -313,9 +321,36 @@ export default function BalancesPage() {
           <p>Separado entre año corriente e historial anual para leer rápido los números clave.</p>
         </div>
         {canClosePreviousYear ? (
-          <button type="button" className={styles.closeYearButton} onClick={handleClosePreviousYear} disabled={isClosingYear}>
-            {isClosingYear ? `Cerrando ${previousYear}...` : `Cerrar ${previousYear}`}
-          </button>
+          <div className={styles.closeYearActions}>
+            {showCloseYearForm ? (
+              <div className={styles.closeYearForm}>
+                <label htmlFor="close-year-cash">Dinero real en caja al cierre</label>
+                <input
+                  id="close-year-cash"
+                  className={styles.cashInput}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={closeYearCash}
+                  onChange={(event) => setCloseYearCash(event.target.value)}
+                  placeholder="0"
+                />
+                <button type="button" className={styles.closeYearButton} onClick={handleClosePreviousYear} disabled={isClosingYear}>
+                  {isClosingYear
+                    ? `${previousYearSnapshot?.is_frozen ? 'Actualizando' : 'Cerrando'} ${previousYear}...`
+                    : `${previousYearSnapshot?.is_frozen ? 'Actualizar cierre' : 'Guardar cierre'} ${previousYear}`}
+                </button>
+                <button type="button" className={styles.closeYearCancel} onClick={() => setShowCloseYearForm(false)} disabled={isClosingYear}>
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button type="button" className={styles.closeYearButton} onClick={() => setShowCloseYearForm(true)}>
+                {previousYearSnapshot?.is_frozen ? `Actualizar cierre ${previousYear}` : `Cerrar ${previousYear}`}
+              </button>
+            )}
+          </div>
         ) : null}
       </section>
 
@@ -338,7 +373,7 @@ export default function BalancesPage() {
               <article className={styles.heroCard}>
                 <span>Capital total de la empresa</span>
                 <strong>{money(currentCapitalTotal)}</strong>
-                <p>Stock a venta + saldo de cuentas corrientes.</p>
+                <p>Stock a venta + cuentas corrientes + dinero en caja.</p>
               </article>
               <article className={styles.statCard}>
                 <span>Venta total anual</span>
@@ -500,6 +535,10 @@ export default function BalancesPage() {
                     <span>Cuenta corriente actual</span>
                     <strong>{money(summary.cc_open_balance)}</strong>
                   </div>
+                  <div className={styles.breakdownRow}>
+                    <span>Dinero en caja actual</span>
+                    <strong>{money(summary.cash_on_hand)}</strong>
+                  </div>
                   <div className={`${styles.breakdownRow} ${styles.breakdownTotal}`}>
                     <span>Total actual</span>
                     <strong>{money(currentCapitalTotal)}</strong>
@@ -542,7 +581,7 @@ export default function BalancesPage() {
             </div>
 
             <div className={styles.note}>
-              El capital total se calcula como stock valorizado a precio de venta más saldo de cuentas corrientes. Las compras se informan aparte como inversión y reposición de stock.
+              El capital total se calcula como stock valorizado a precio de venta, saldo de cuentas corrientes y dinero en caja. Las compras se informan aparte como inversión y reposición de stock.
             </div>
 
             <div className={styles.tableWrap}>
@@ -557,13 +596,14 @@ export default function BalancesPage() {
                     <th>Comisiones</th>
                     <th>Resultado operativo</th>
                     <th>Cuenta corriente cierre</th>
+                    <th>Caja cierre</th>
                     <th>Capital total cierre</th>
                     <th>Crec. capital</th>
                   </tr>
                 </thead>
                 <tbody>
                   {previousYears.length === 0 ? (
-                    <tr><td colSpan={10}>No hay balances anuales previos disponibles.</td></tr>
+                    <tr><td colSpan={11}>No hay balances anuales previos disponibles.</td></tr>
                   ) : (
                     previousYears.map((item) => (
                       <tr key={item.year}>
@@ -583,6 +623,7 @@ export default function BalancesPage() {
                         <td>{money(item.commissions)}</td>
                         <td>{money(item.operating_result)}</td>
                         <td>{money(item.cc_balance_end)}</td>
+                        <td>{money(item.cash_balance_end)}</td>
                         <td>{money(item.capital_total)}</td>
                         <td className={(item.capital_growth_pct || 0) >= 0 ? styles.positive : styles.negative}>
                           {formatPercent(item.capital_growth_pct)}

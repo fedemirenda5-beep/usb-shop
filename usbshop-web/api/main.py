@@ -4084,7 +4084,12 @@ def _load_source_annual_balances() -> dict[int, dict[str, Any]]:
         source_conn.close()
 
 
-def _compute_annual_report_snapshot(conn: DBConn, target_year: int, closure_mode: str = "manual") -> dict[str, Any]:
+def _compute_annual_report_snapshot(
+    conn: DBConn,
+    target_year: int,
+    closure_mode: str = "manual",
+    cash_closure: Optional[float] = None,
+) -> dict[str, Any]:
     products = conn.execute(
         """
         SELECT id, stock, price, cost
@@ -4238,7 +4243,9 @@ def _compute_annual_report_snapshot(conn: DBConn, target_year: int, closure_mode
     for _, amount in cash_events:
         cash_balance_end = round(cash_balance_end + amount, 2)
 
-    capital_total = round(stock_value_sale + cc_balance_end, 2)
+    if cash_closure is not None:
+        cash_balance_end = round(max(0.0, float(cash_closure)), 2)
+    capital_total = round(stock_value_sale + cc_balance_end + cash_balance_end, 2)
     closed_at = now_dt.isoformat()
     return {
         "year": int(target_year),
@@ -4394,6 +4401,14 @@ def admin_reports_annual_close(
     _require_full_admin(session_token)
     requested_year = payload.get("year")
     replace_existing = bool(payload.get("replace"))
+    cash_closure = payload.get("cash_closure")
+    if cash_closure is not None:
+        try:
+            cash_closure = float(cash_closure)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="El efectivo de caja debe ser un importe válido")
+        if cash_closure < 0:
+            raise HTTPException(status_code=400, detail="El efectivo de caja no puede ser negativo")
     now_dt = _argentina_now()
     target_year = int(requested_year or (now_dt.year - 1))
     if target_year >= now_dt.year:
@@ -4415,7 +4430,12 @@ def admin_reports_annual_close(
                 status_code=400,
                 detail=f"El cierre anual de {target_year} ya existe. Usa replace para recalcularlo.",
             )
-        snapshot = _compute_annual_report_snapshot(conn, target_year, "manual")
+        snapshot = _compute_annual_report_snapshot(
+            conn,
+            target_year,
+            "manual",
+            cash_closure=cash_closure,
+        )
         _upsert_annual_report_snapshot(conn, snapshot)
         conn.commit()
         _clear_admin_overview_cache()
@@ -11837,7 +11857,7 @@ def admin_reports_overview(
                 annual_profit_payload = annual_profit_map.get(year)
                 cc_balance_end = round(float(year_end_cc_balance.get(year, 0.0)), 2)
                 cash_balance_end = round(float(cash_balance_end_by_year.get(year, 0.0)), 2)
-                capital_total = round(stock_value_sale + cc_balance_end, 2)
+                capital_total = round(stock_value_sale + cc_balance_end + cash_balance_end, 2)
                 sales_value = round(float(payload["sales"] or 0), 2)
                 expenses_value = round(float(payload["expenses"] or 0), 2)
                 purchases_value = round(float(payload["purchases"] or 0), 2)
@@ -11990,7 +12010,12 @@ def admin_reports_overview(
             "low_stock": low_stock,
             "current_year_detail": {
                 "year": current_year,
-                "capital_total": round(stock_value_sale + round(sum(customer_balance_map.values()), 2), 2),
+                "capital_total": round(
+                    stock_value_sale
+                    + round(sum(customer_balance_map.values()), 2)
+                    + cash_on_hand,
+                    2,
+                ),
                 "sales_total": current_ytd_sales,
                 "margin_total": round(sum(float(item["margin"] or 0) for item in current_year_months), 2),
                 "purchases_total": round(

@@ -53,6 +53,37 @@
   cursor: wait;
 }
 
+.closeYearActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.closeYearForm {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) auto auto;
+  gap: 8px;
+  align-items: center;
+  max-width: 520px;
+}
+
+.closeYearForm label {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.closeYearCancel {
+  border: 1px solid var(--bg-soft);
+  border-radius: 12px;
+  padding: 11px 14px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .kicker {
   color: var(--muted);
   font-size: 11px;
@@ -423,6 +454,15 @@
   .chartHeader {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .closeYearActions,
+  .closeYearForm {
+    width: 100%;
+  }
+
+  .closeYearForm {
+    grid-template-columns: 1fr;
   }
 
   .heroCard strong {
