@@ -188,6 +188,7 @@ export default function CuentasCorrientesPage() {
   const [movementMode, setMovementMode] = useState<'payment' | 'debt'>('payment');
   const [movementFilter, setMovementFilter] = useState<'all' | 'debit' | 'credit' | 'editable'>('all');
   const [movementSearch, setMovementSearch] = useState('');
+  const [showFullHistory, setShowFullHistory] = useState(false);
   const [editingMovementId, setEditingMovementId] = useState<number | null>(null);
   const [form, setForm] = useState({
     movement_type: 'CREDIT',
@@ -453,10 +454,22 @@ export default function CuentasCorrientesPage() {
 
   const visibleMovements = useMemo(() => {
     if (!detail) return [];
-    if (!outputRange?.from && !outputRange?.to) return detail.movements;
+    let movements = detail.movements;
+
+    if (!detailOnly && !showFullHistory && Math.abs(detail.balance) < 0.005) {
+      let latestZeroIndex = -1;
+      movements.forEach((movement, index) => {
+        if (Math.abs(movement.running_balance) < 0.005) latestZeroIndex = index;
+      });
+      if (latestZeroIndex >= 0) {
+        movements = movements.slice(latestZeroIndex + 1);
+      }
+    }
+
+    if (!outputRange?.from && !outputRange?.to) return movements;
     const fromTs = outputRange?.from ? new Date(`${outputRange.from}T00:00:00`).getTime() : null;
     const toTs = outputRange?.to ? new Date(`${outputRange.to}T23:59:59`).getTime() : null;
-    return detail.movements.filter((movement) => {
+    return movements.filter((movement) => {
       if (!movement.created_at) return false;
       const ts = new Date(movement.created_at).getTime();
       if (Number.isNaN(ts)) return false;
@@ -464,7 +477,7 @@ export default function CuentasCorrientesPage() {
       if (toTs !== null && ts > toTs) return false;
       return true;
     });
-  }, [detail, outputRange]);
+  }, [detail, detailOnly, outputRange, showFullHistory]);
 
   const filteredMovements = useMemo(() => {
     const needle = deferredMovementSearch.trim().toLowerCase();
@@ -631,6 +644,7 @@ export default function CuentasCorrientesPage() {
     setInvoices([]);
     setDetailOnly(true);
     setOutputRange(null);
+    setShowFullHistory(true);
     window.requestAnimationFrame(() => {
       detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -642,6 +656,7 @@ export default function CuentasCorrientesPage() {
     setDetail(null);
     setInvoices([]);
     setOutputRange(null);
+    setShowFullHistory(false);
     setDetailOnly(false);
     setDesktopWorkspaceMode(true);
     window.requestAnimationFrame(() => {
@@ -658,6 +673,7 @@ export default function CuentasCorrientesPage() {
     setInvoices([]);
     resetMovementForm();
     setOutputRange(null);
+    setShowFullHistory(false);
   };
 
   const exitDesktopWorkspace = () => {
@@ -895,6 +911,15 @@ export default function CuentasCorrientesPage() {
                   value={movementSearch}
                   onChange={(event) => setMovementSearch(event.target.value)}
                 />
+                {detail.balance >= -0.004 && detail.balance <= 0.004 ? (
+                  <button
+                    type="button"
+                    className={`${styles.filterPill} ${showFullHistory ? styles.filterPillActive : ''}`}
+                    onClick={() => setShowFullHistory((current) => !current)}
+                  >
+                    {showFullHistory ? 'Ocultar historial anterior' : 'Mostrar historial anterior'}
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
@@ -913,7 +938,13 @@ export default function CuentasCorrientesPage() {
                 </thead>
                 <tbody>
                   {displayMovements.length === 0 ? (
-                    <tr><td colSpan={detailOnly ? 6 : 7}>Sin movimientos.</td></tr>
+                    <tr>
+                      <td colSpan={detailOnly ? 6 : 7}>
+                        {detail.balance >= -0.004 && detail.balance <= 0.004 && !showFullHistory
+                          ? 'Cuenta saldada. No hay movimientos posteriores al último saldo cero.'
+                          : 'Sin movimientos.'}
+                      </td>
+                    </tr>
                   ) : (
                     displayMovements.map((movement) => (
                       <tr
