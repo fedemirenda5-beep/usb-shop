@@ -84,37 +84,6 @@
   cursor: pointer;
 }
 
-.editCashButton {
-  width: fit-content;
-  border: 0;
-  border-radius: 8px;
-  padding: 6px 8px;
-  background: rgba(15, 118, 110, 0.1);
-  color: #0f766e;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.editCashPanel {
-  display: grid;
-  grid-template-columns: minmax(180px, 220px) minmax(180px, 260px) auto auto;
-  gap: 8px;
-  align-items: center;
-  background: white;
-  border: 1px solid var(--bg-soft);
-  border-radius: 14px;
-  padding: 14px;
-  max-width: 760px;
-}
-
-.editCashPanel label {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
 
 .kicker {
   color: var(--muted);
@@ -425,6 +394,62 @@
   font-size: 11px;
 }
 
+.annualTableWrap {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+}
+
+.annualTable {
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.annualTable th {
+  padding: 8px 9px;
+  background: #f8fafc;
+  border-bottom: 1px solid #dbe3ec;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.annualTable td {
+  height: 48px;
+  padding: 7px 9px;
+  border-bottom: 1px solid #edf2f7;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.annualTable th:not(:first-child),
+.annualTable td:not(:first-child) {
+  text-align: right;
+}
+
+.annualTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.annualTable tbody tr:hover {
+  background: #f8fafc;
+}
+
+.annualTable .yearCell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+}
+
+.annualTable .frozenBadge {
+  padding: 3px 6px;
+  font-size: 9px;
+}
+
 .monthlyDashboard {
   display: grid;
   gap: 14px;
@@ -643,10 +668,6 @@
   }
 
   .closeYearForm {
-    grid-template-columns: 1fr;
-  }
-
-  .editCashPanel {
     grid-template-columns: 1fr;
   }
 
